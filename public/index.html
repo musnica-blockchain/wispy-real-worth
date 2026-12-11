@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real Worth by Wispy</title>
+<meta name="description" content="Your wallet says one number. Real Worth shows what you would actually get if you sold today, and how many days it takes to get out without crashing the price.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/Newsreader-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><img src="wisp.svg" alt="" width="26" height="26"><span>Real Worth</span><small>by Wispy</small></header>
+
+  <main>
+    <section id="start">
+      <h1>Your wallet says one number. This is what you would actually get.</h1>
+      <p class="lede">Paste any Solana wallet address. For every coin it holds, we show its price-tag value next to what selling it today would really pay after fees and price impact, and how many days it takes to get out without moving the price.</p>
+      <form class="go" id="form" autocomplete="off">
+        <input id="addr" name="address" placeholder="Solana wallet address" aria-label="Solana wallet address" spellcheck="false" autocapitalize="off" autocorrect="off">
+        <button type="submit" id="btn">Show real worth</button>
+      </form>
+      <p class="err" id="err" role="alert"></p>
+      <p class="hint">No sign-in, no wallet connection. We only read public data.</p>
+      <div id="samples" class="samples"></div>
+      <ul class="how">
+        <li><b>Shown</b><span>amount times price, what every tracker displays</span></li>
+        <li><b>Real worth</b><span>estimated USD you would receive selling it all now into USDC, split across the coin's pools</span></li>
+        <li><b>Days to exit</b><span>how long it takes if you never sell more than a set share of the daily volume</span></li>
+        <li><b>Proof</b><span>a live Jupiter quote for the same sale, next to our error in %</span></li>
+      </ul>
+    </section>
+
+    <section id="result" hidden>
+      <button class="back" id="back" type="button">&larr; Check another wallet</button>
+      <p class="addr" id="who"></p>
+      <div id="totals" class="totals"></div>
+      <div class="bar-row">
+        <div class="seg" role="group" aria-label="Daily volume share for the exit plan">
+          <span class="seg-l">Sell at most</span>
+          <button type="button" data-pct="5" aria-pressed="false">5%</button>
+          <button type="button" data-pct="10" aria-pressed="true">10%</button>
+          <button type="button" data-pct="20" aria-pressed="false">20%</button>
+          <span class="seg-l">of daily volume</span>
+        </div>
+        <div class="seg" role="group" aria-label="Sort order">
+          <button type="button" data-sort="value" aria-pressed="true">Biggest first</button>
+          <button type="button" data-sort="trapped" aria-pressed="false">Most trapped first</button>
+        </div>
+      </div>
+      <div id="list" class="list"></div>
+      <p id="more" class="more"></p>
+
+      <h2>Proof panel</h2>
+      <p class="sub">For each estimate, a live quote from Jupiter for the same sale, and how far we were off. Jupiter is only the auditor: every number above comes from CoinGecko on-chain data.</p>
+      <div id="proof" class="proof"></div>
+      <p class="note" id="proofnote"></p>
+      <p class="credit" id="credit"></p>
+    </section>
+  </main>
+
+  <footer>
+    <p>These are estimates from public pool data, not advice. We never say what to buy or sell. Real sales can pay less or more: prices move, pools change, and some liquidity is private.</p>
+    <p>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>, the Solana blockchain and <a href="https://jup.ag" target="_blank" rel="noopener">Jupiter</a> quotes. Built by Wispy.</p>
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

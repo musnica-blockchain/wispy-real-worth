@@ -1,0 +1,16 @@
+{
+  "name": "wispy-real-worth",
+  "version": "1.0.0",
+  "description": "Your wallet says one number. Real Worth shows what you would actually get if you sold today, and how many days it takes to get out. CoinGecko on-chain data + Solana.",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node server.js",
+    "test": "node --test test/*.test.js",
+    "smoke": "node scripts/smoke.js",
+    "shots": "node scripts/shots.js",
+    "spike": "node spike/report.js"
+  },
+  "devDependencies": { "playwright-core": "^1.66.0" }
+}
