@@ -52,7 +52,8 @@ async function check(label, get) {
   }
   const gt = makeClient({ diskDir: '' });
   const realRpc = makeRpc();
-  console.log('CoinGecko:', gt.base, gt.hasKey ? '(key' + (gt.isPublic ? ', NOT sent: public host)' : ', pro header sent)') : '(no key, public rate limit)', '| RPC:', realRpc.url.replace(/(\/\/[^/]+\/).+/, '$1...'));
+  const safeRpc = (() => { try { return new URL(realRpc.url).origin + '/...'; } catch (e) { return '(invalid url)'; } })();
+  console.log('CoinGecko:', gt.base, gt.hasKey ? '(key' + (gt.isPublic ? ', NOT sent: public host)' : gt.isDemo ? ', demo header sent)' : ', pro header sent)') : '(no key, public rate limit)', '| RPC:', safeRpc);
   if (flag('require-key') && (!gt.hasKey || gt.isPublic)) { console.log('FAIL  --require-key needs COINGECKO_API_KEY and a pro COINGECKO_BASE'); process.exit(1); }
   // 1. the real Solana RPC read of a real wallet
   const bal = await realRpc.balances(VAULT);

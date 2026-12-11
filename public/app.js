@@ -18,6 +18,15 @@ function usd(n) {
   if (a >= 0.01) return '$' + n.toFixed(2);
   return a === 0 ? '$0' : '<$0.01';
 }
+function priceUsd(n) {
+  if (n == null || !Number.isFinite(n)) return '–';
+  const a = Math.abs(n);
+  if (a >= 1000) return '$' + Math.round(n).toLocaleString('en-US');
+  if (a >= 1) return '$' + n.toFixed(2);
+  if (a >= 0.01) return '$' + n.toFixed(4);
+  if (a === 0) return '$0';
+  return '$' + n.toPrecision(3);
+}
 function qty(n) {
   if (n >= 1e15) return n.toExponential(2).replace('e+', ' × 10^');
   if (n >= 1e12) return (n / 1e12).toFixed(2) + 'T';
@@ -52,7 +61,8 @@ function card(h) {
   c.dataset.mint = h.mint;
   const top = el('div', 'top');
   top.append(logo(h));
-  const nm = el('div', 'nm'); nm.append(el('b', null, h.symbol || h.name || 'Unknown'), el('small', null, qty(h.amount) + ' · ' + usd(h.price) + ' each'));
+  const shortMint = h.kind === 'cash' ? '' : ' · ' + h.mint.slice(0, 4) + '…' + h.mint.slice(-4);
+  const nm = el('div', 'nm'); nm.append(el('b', null, h.symbol || h.name || 'Unknown'), el('small', null, qty(h.amount) + ' · ' + priceUsd(h.price) + ' each' + shortMint));
   top.append(nm);
   const real = el('div', 'real');
   real.append(el('div', 'v', ''), el('div', 'l', 'real worth'));
@@ -94,7 +104,7 @@ function card(h) {
   const gapEl = el('span', 'gap'); gapEl.append(Object.assign(el('b'), { textContent: t.haircutPct < 0.05 ? '0%' : '−' + pc(t.haircutPct) }), document.createTextNode(' lost to fees and price impact'));
   line.append(gapEl);
   if (h.pnl && h.pnl.costUsd > 0) {
-    const pn = el('p', 'exit cost'); pn.append(document.createTextNode('Bought for about '), Object.assign(el('b'), { textContent: usd(h.pnl.costUsd) }), document.createTextNode(' (average buy ' + usd(h.pnl.avgBuyUsd) + ') · shown ' + usd(t.shown) + ' · real worth ' + usd(t.real) + ' · CoinGecko wallet PnL')); c.append(pn);
+    const pn = el('p', 'exit cost'); pn.append(document.createTextNode('Bought for about '), Object.assign(el('b'), { textContent: usd(h.pnl.costUsd) }), document.createTextNode(' (average buy ' + priceUsd(h.pnl.avgBuyUsd) + ') · shown ' + usd(t.shown) + ' · real worth ' + usd(t.real) + ' · CoinGecko wallet PnL')); c.append(pn);
   }
 
   const p = planFor(t);
@@ -102,7 +112,7 @@ function card(h) {
   if (p) {
     ex.append(document.createTextNode('Days to exit at ' + state.pct + '% of daily volume' + (t.volume7 ? ' (7-day average)' : '') + ': '));
     const b = el('b', null, daysText(p.days)); b.style.setProperty('--cx', daysColor(p.days)); ex.append(b);
-    if (p.days > 1) ex.append(document.createTextNode(' (about ' + usd(p.perDayUsd) + ' a day)'));
+    if (p.days > 1) ex.append(document.createTextNode(' (up to ' + usd(p.perDayUsd) + ' a day)'));
     if (p.days > 365) ex.append(document.createTextNode('. The pools trade very little compared with this position.'));
   } else ex.append(document.createTextNode('Days to exit: no trading volume found, so no estimate.'));
   c.append(ex);
@@ -120,7 +130,7 @@ function card(h) {
   row('Volume, last 24 h', usd(t.volume24));
   if (t.volume7) row('Volume, daily average of ' + t.volume7Days + ' days', usd(t.volume7));
   d.append(dl);
-  if (p && p.days > 1 && p.chunkedRealUsd != null) d.append(el('p', null, 'Simulation, not advice: if you sold in ' + p.days + ' daily pieces of about ' + usd(p.perDayUsd) + ' and the pools stayed as they are now, you would receive about ' + usd(p.chunkedRealUsd) + ' instead of ' + usd(t.real) + '. Prices and pools change every day.'));
+  if (p && p.days > 1 && p.chunkedRealUsd != null) d.append(el('p', null, 'Simulation, not advice: if you sold over ' + p.days + ' days (up to ' + usd(p.perDayUsd) + ' a day) and the pools stayed as they are now, you would receive about ' + usd(p.chunkedRealUsd) + ' instead of ' + usd(t.real) + '. Prices and pools change every day.'));
   c.append(d);
 
   const pr = t.proof;
@@ -145,26 +155,40 @@ function renderList() {
 
 function renderTotals() {
   const w = state.wallet; const box = $('totals'); box.replaceChildren();
-  let shown = 0; let real = 0; let done = 0; let want = 0; let longest = 0; let allShown = 0; let small = 0; let smallN = 0;
+  let shown = 0; let real = 0; let done = 0; let settled = 0; let want = 0; let longest = 0; let small = 0; let smallN = 0; let skipped = 0; let skippedN = 0; let noPlanN = 0;
   for (const h of w.holdings) {
-    allShown += h.shown;
     if (h.kind === 'cash') { shown += h.shown; real += h.shown; continue; }
     if (!h.check) { small += h.shown; smallN++; continue; }
     want++;
     const t = state.rows.get(h.mint);
-    if (t && t.ok) { done++; shown += t.shown; real += t.real; const p = planFor(t); if (p && p.days > longest) longest = p.days; }
+    if (!t) continue;
+    settled++;
+    if (t.ok) {
+      done++; shown += t.shown; real += t.real;
+      const p = planFor(t);
+      if (p) { if (p.days > longest) longest = p.days; } else noPlanN++;
+    } else { skipped += h.shown; skippedN++; }
   }
+  const allSettled = settled === want;
   const tot = (cls, l, v, s) => { const d = el('div', 'tot ' + cls); d.append(el('div', 'l', l), el('div', 'v', v), el('div', 's', s)); return d; };
   const ratio = shown > 0 ? real / shown : 1;
   const a = tot('', 'Shown value', usd(shown), 'amount × price');
-  const b = tot('real', 'Real worth if sold today', usd(real), done < want ? 'so far: ' + done + ' of ' + want + ' coins checked' : 'estimated, after fees and price impact');
-  if (done > 0) b.style.setProperty('--c', ratioColor(ratio));
+  const b = tot('real', 'Real worth if sold today', usd(real), !allSettled ? 'so far: ' + settled + ' of ' + want + ' coins checked' : 'estimated, after fees and price impact');
+  if (allSettled || done > 0) b.style.setProperty('--c', ratioColor(ratio));
   const gap = shown - real;
-  const g = tot('', done ? 'Gap' : 'Gap', done ? (gap < 0.005 ? '$0' : '−' + usd(gap)) : '–', done && shown > 0 ? (ratio >= 0.9995 ? 'nothing lost' : '−' + pc(100 * (1 - ratio)) + ' of the shown value') : '');
+  const ready = allSettled || done > 0;
+  const g = tot('', 'Gap', ready ? (gap < 0.005 ? '$0' : '−' + usd(gap)) : '–', ready && shown > 0 ? (ratio >= 0.9995 ? 'nothing lost' : '−' + pc(100 * (1 - ratio)) + ' of the shown value') : '');
   box.append(a, b, g);
   const f = el('div', 'full');
-  f.append(Object.assign(el('b'), { textContent: 'Longest exit: ' }), document.createTextNode(done && longest ? daysText(longest) + ' at ' + state.pct + '% of daily volume.' : (done ? 'no coin needs more than a day.' : 'working…')));
+  const exitSummary = !allSettled ? 'working…'
+    : longest ? daysText(longest) + ' at ' + state.pct + '% of daily volume.' + (noPlanN ? ' (' + noPlanN + ' coin' + (noPlanN === 1 ? '' : 's') + ' had no volume data.)' : '')
+    : noPlanN ? 'no trading volume found, so no estimate.'
+    : want === 0 ? 'no sale needed (cash only).'
+    : done === 0 ? 'unavailable.'
+    : 'no coin needs more than a day.';
+  f.append(Object.assign(el('b'), { textContent: 'Longest exit: ' }), document.createTextNode(exitSummary));
   if (smallN) f.append(document.createTextNode(' Not included: ' + smallN + ' small or unchecked coin' + (smallN === 1 ? '' : 's') + ' (shown ' + usd(small) + ').'));
+  if (skippedN) f.append(document.createTextNode(' Could not estimate: ' + skippedN + ' coin' + (skippedN === 1 ? '' : 's') + ' (shown ' + usd(skipped) + ').'));
   if (w.counts.reservedSol > 0) f.append(document.createTextNode(' ' + w.counts.reservedSol + ' SOL of the native SOL is kept back for network fees and rent and is not counted.'));
   box.append(f);
 }
@@ -177,7 +201,7 @@ function renderProof() {
   const errs = [];
   for (const { h, t } of items) {
     const p = t.proof; const r = el('div', 'pr');
-    const c = el('span', 'c', (h.symbol || h.name) + ' · ' + qty(t.amount)); r.append(c);
+    const c = el('span', 'c', (h.symbol || h.name || 'Unknown') + ' · ' + qty(t.amount != null ? t.amount : h.amount)); r.append(c);
     const est = el('span', 'm', t.ok ? usd(t.real) : '–'); est.dataset.l = 'Our estimate';
     const jq = el('span', 'm', p.status === 'ok' ? usd(p.jupiterUsd) : '–'); jq.dataset.l = 'Jupiter quote';
     const er = el('span', 'e', p.status === 'ok' && p.errPct != null ? signed(p.errPct) : '–'); er.dataset.l = 'Our miss';
@@ -231,17 +255,18 @@ async function loadSample(s, push = true) {
   state.run++; state.wallet = rec.wallet; state.rows = new Map(Object.entries(rec.tokens || {}));
   $('addr').value = s.address; present(rec.wallet, s.address);
   const box = $('rec'); box.replaceChildren(document.createTextNode('Recorded sample from ' + clock(rec.recordedAt).replace(' UTC', '') + ' UTC on ' + new Date(rec.recordedAt).toISOString().slice(0, 10) + ': real answers saved earlier so it opens at once. Prices have moved since, and the Jupiter quotes are from that time. '));
-  const b = el('button', 'retry', 'Run it live now'); b.type = 'button'; b.addEventListener('click', () => loadWallet(s.address)); box.append(b); box.hidden = false;
+  const b = el('button', 'retry', 'Run it live now'); b.type = 'button'; b.addEventListener('click', () => { b.disabled = true; b.textContent = 'Reading live wallet…'; loadWallet(s.address); }); box.append(b); box.hidden = false;
   if (push) history.pushState({ sample: s.id }, '', '?sample=' + s.id);
 }
 async function loadWallet(address, push = true) {
-  address = address.trim(); $('err').textContent = ''; $('rec').hidden = true;
+  address = address.trim(); $('err').textContent = '';
   if (!ADDR.test(address)) { $('err').textContent = 'That does not look like a Solana wallet address. It is 32 to 44 letters and numbers.'; return; }
   $('addr').value = address; $('btn').disabled = true; $('btn').textContent = 'Reading the wallet…';
   const run = ++state.run;
   try {
     const w = await api('/api/wallet?address=' + encodeURIComponent(address));
     if (run !== state.run) return;
+    $('rec').hidden = true;
     if (w.empty || !w.holdings.length) throw new Error(w.empty ? 'That wallet holds no coins right now.' : 'None of the coins in that wallet have a CoinGecko price.');
     state.wallet = w; state.rows = new Map();
     present(w, address);
@@ -250,8 +275,9 @@ async function loadWallet(address, push = true) {
     const queue = w.holdings.filter((h) => h.check); let i = 0;
     await Promise.all([0, 1].map(async () => { while (i < queue.length) { const h = queue[i++]; await checkOne(h, run); } }));
   } catch (e) {
+    if (run !== state.run) return;
     $('err').textContent = e.message; show('start');
-  } finally { $('btn').disabled = false; $('btn').textContent = 'Show real worth'; }
+  } finally { if (run === state.run) { $('btn').disabled = false; $('btn').textContent = 'Show real worth'; } }
 }
 
 function show(which) { $('start').hidden = which !== 'start'; $('result').hidden = which !== 'result'; if (which === 'start') document.title = 'Real Worth by Wispy'; }
