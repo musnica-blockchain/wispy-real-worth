@@ -1,17 +1,20 @@
 'use strict';
-// Serves public/ plus /api/wallet and /api/token from REAL recorded answers (test/fixtures/demo, made by scripts/record.js).
+// Serves public/ plus /api/wallet and /api/token from REAL recorded answers (public/samples, made by scripts/record.js).
 // Used for the screenshots and the browser layout test, so neither needs API quota.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', 'public');
-const dir = path.join(__dirname, 'fixtures', 'demo');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
-const has = () => fs.existsSync(path.join(dir, 'wallet.json')) && fs.existsSync(path.join(dir, 'tokens.json'));
+const dir = path.join(root, 'samples');
+// the first recorded sample (public/samples/<address>.json, made by scripts/record.js) stands in for the live api
+const { SAMPLES } = require('../lib/samples');
+const file = () => { const s = SAMPLES.find((x) => fs.existsSync(path.join(dir, x.address + '.json'))); return s ? s.address + '.json' : null; };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
+const has = () => !!file();
 
 async function start() {
-  const wallet = JSON.parse(fs.readFileSync(path.join(dir, 'wallet.json'), 'utf8'));
-  const tokens = JSON.parse(fs.readFileSync(path.join(dir, 'tokens.json'), 'utf8'));
+  const rec = JSON.parse(fs.readFileSync(path.join(dir, file()), 'utf8'));
+  const wallet = rec.wallet; const tokens = rec.tokens;
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const json = (status, body) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };

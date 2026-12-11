@@ -1,5 +1,5 @@
 'use strict';
-// Takes the README screenshots with Playwright (desktop 1280 + phone 390), from the REAL answers recorded in test/fixtures/demo
+// Takes the README screenshots with Playwright (desktop 1280 + phone 390), from the REAL answers recorded in public/samples
 // (scripts/record.js, 11 Dec 2026), so it needs no API quota.   npm run shots
 const fs = require('fs');
 const path = require('path');

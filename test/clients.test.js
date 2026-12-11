@@ -61,7 +61,8 @@ test('solana rpc: balances merge accounts of one mint, add native + wrapped SOL,
   const by = Object.fromEntries(b.tokens.map((t) => [t.mint, t]));
   assert.equal(by.MintA.raw, '2000'); assert.equal(by.MintA.decimals, 6);
   assert.equal(by.Mint2022.raw, '42');
-  assert.equal(by[SOL_MINT].raw, '3000000000'); assert.equal(by[SOL_MINT].decimals, 9);
+  assert.equal(by[SOL_MINT].raw, '2990000000'); assert.equal(by[SOL_MINT].decimals, 9); // 2 SOL native - 0.01 SOL kept back + 1 wrapped
+  assert.equal(b.reservedLamports, '10000000');
   assert.ok(!by.MintZero && !by.Nft1);
   assert.equal(b.accounts, 6);
   assert.deepEqual(calls.map((c) => c[0]).sort(), ['getBalance', 'getTokenAccountsByOwner', 'getTokenAccountsByOwner']);

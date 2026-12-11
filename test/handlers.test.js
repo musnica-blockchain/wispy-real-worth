@@ -101,12 +101,13 @@ test('token: estimate + proof, with the miss against the Jupiter quote', async (
 
 test('token: order of calls keeps the quote close to the price snapshot (info, pools, quote, then trades)', async () => {
   const order = [];
-  const snaps = [JUPC]; const gt = fakeGecko(snaps); const g0 = gt.get; gt.get = async (p) => { order.push(p.includes('/trades') ? 'trades' : p.includes('/pools') ? 'pools' : 'info'); return g0(p); };
+  const snaps = [JUPC]; const gt = fakeGecko(snaps); const g0 = gt.get; gt.get = async (p) => { order.push(p.includes('/ohlcv') ? 'ohlcv' : p.includes('/trades') ? 'trades' : p.includes('/pools') ? 'pools' : 'info'); return g0(p); };
   const jup = { quote: async () => { order.push('quote'); return { outUsd: 1, route: [], at: Date.now() }; } };
   const h = makeHandlers({ gt, jup, rpc: rpcOf([]) });
   const x = holding(JUPC); await h.token(x.mint, x.raw, x.decimals);
   assert.deepEqual(order.slice(0, 3), ['info', 'pools', 'quote']);
-  assert.ok(order.slice(3).every((o) => o === 'trades') && order.length > 3 && order.length <= 6);
+  assert.ok(order.slice(3).every((o) => o === 'trades' || o === 'ohlcv') && order.length > 3 && order.length <= 9);
+  assert.ok(order.indexOf('ohlcv') === -1 || order.indexOf('ohlcv') > order.lastIndexOf('trades'), 'volume history is read after the trades');
 });
 
 test('token: unknown coin and no route are reported, never invented', async () => {

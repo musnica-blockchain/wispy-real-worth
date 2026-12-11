@@ -121,3 +121,6 @@ details.more p { color: var(--muted); font-size: 13.5px; margin: 10px 0 0; }
 
 footer { margin-top: 44px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
 footer p { margin: 0 0 6px; }
+.recnote { color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; margin: 0 0 14px; max-width: 46em; }
+.recnote[hidden] { display: none; }
+.exit.cost { color: var(--muted); font-size: 13.5px; }

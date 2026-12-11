@@ -47,3 +47,29 @@ test('the page shows the numbers and the required wording', { skip }, async () =
     assert.equal(errors.length, 0, errors.join('; '));
   } finally { await browser.close(); d.server.close(); }
 });
+
+test('a sample button opens a recorded real answer at once, labelled as recorded, with a way to run it live', { skip }, async () => {
+  const d = await demo.start();
+  const browser = await chromium.launch({ executablePath: demo.chromeExe() });
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    const calls = []; page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.url()); });
+    await page.goto(d.url + '/', { waitUntil: 'networkidle' });
+    const buttons = await page.locator('#samples button').count();
+    assert.ok(buttons >= 2, 'at least two sample buttons');
+    await page.locator('#samples button').first().click();
+    await page.waitForSelector('.coin');
+    assert.equal(calls.length, 0, 'no live api call for a recorded sample');
+    assert.equal(await page.locator('.coin.pending').count(), 0);
+    const text = await page.locator('body').innerText();
+    assert.match(text, /Recorded sample from/); assert.match(text, /Run it live now/); assert.match(text, /Real worth if sold today/);
+    assert.match(page.url(), /\?sample=/);
+    const m = await page.evaluate(() => ({ vw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth }));
+    assert.ok(m.sw <= m.vw, 'no sideways scroll');
+    await page.locator('#rec button').click();
+    await page.waitForFunction(() => document.getElementById('rec').hidden);
+    assert.ok(calls.some((u) => u.includes('/api/wallet')), 'run it live calls the api');
+    assert.equal(errors.length, 0, errors.join('; '));
+  } finally { await browser.close(); d.server.close(); }
+});

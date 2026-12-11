@@ -6,23 +6,30 @@ Paste any Solana wallet address (no sign-in, no wallet connection). For every co
 
 * **Shown**: amount times price, the number every tracker displays.
 * **Real worth**: the estimated USD you would receive selling the whole position now into USDC, after pool fees and price impact, split across the coin's pools the way a router would.
-* **Days to exit**: how long it takes if you never sell more than 5, 10 or 20% of the daily trading volume (you pick), with a calm "sell in pieces" simulation.
+* **Days to exit**: how long it takes if you never sell more than 5, 10 or 20% of the daily trading volume (you pick; the 7-day average from CoinGecko OHLCV candles), with a calm "sell in pieces" simulation.
+* **Bought for** (with a paid CoinGecko key): what the wallet paid for the coin, from CoinGecko's wallet PnL, next to shown and real worth.
 * **Proof panel**: for every estimate, a live [Jupiter](https://jup.ag) quote for the same sale and our miss in %. The page audits itself in public.
 * Totals at the top: "Shown $X, real worth $Y (-Z%)".
 
 Built for the Superteam x CoinGecko **Long Tail** hackathon, Trading track.
-Live demo: LIVE_DEMO_URL (placeholder, added when deployed)
+Live demo: LIVE_DEMO_URL (placeholder, added when deployed). Pasted wallets need a CoinGecko key on the server (see Deploy); the three samples work without one.
 Team on X: TEAM_HANDLES
 
 > Facts, never advice. The page never says what to buy or sell. These are estimates from public pool data; real sales can pay more or less.
 > Data by [CoinGecko API](https://www.coingecko.com/en/api)
 
-| Start | A public wallet | Exit plan |
+| Start | A public DAO fund (Orca Climate Fund) | Exit plan |
 | --- | --- | --- |
 | ![Start screen](screenshots/1-start-desktop.png) | ![Wallet result](screenshots/2-wallet-desktop.png) | ![Exit plan](screenshots/3-exit-plan-desktop.png) |
 
 Proof panel: [desktop](screenshots/4-proof-desktop.png). Phone (390 px wide): [start](screenshots/1-start-phone.png), [wallet](screenshots/2-wallet-phone.png), [exit plan](screenshots/3-exit-plan-phone.png), [proof](screenshots/4-proof-phone.png).
-The screenshots show real answers (CoinGecko, Solana RPC and Jupiter) recorded on 11 Dec 2026 for a **public, program-owned vault** (an address that no person holds a key to), saved in `test/fixtures/demo`.
+The screenshots show real answers (CoinGecko, Solana RPC and Jupiter) recorded on 11 Dec 2026 for the **Orca Climate Fund**, an address Orca publishes in its own docs (about $315k: USDC, ORCA, SOL). Three sample buttons on the start page open recorded real answers instantly (clearly labelled "Recorded sample", with a "Run it live now" button), so the page never looks empty on a slow data tier. They are saved in `public/samples/` and use only addresses an organisation publishes itself or program-owned vaults, never a private person's wallet:
+
+| Sample | What it shows |
+| --- | --- |
+| Orca Climate Fund (DAO fund, address in the Orca docs) | an ordinary wallet of liquid coins: cash, SOL and ORCA, and a small coin; the proof panel misses stay small |
+| Marinade DAO treasury (address in the Marinade help centre) | the trapped case: a $3.2M MNDE position in about $0.5M of pools. The number is a ceiling and the page says so |
+| A big public vault (program-owned, $29M) | a stress test with whale-size sales and junk coins |
 
 ## Why this number matters
 
@@ -42,9 +49,9 @@ For one holding the server does this (`lib/exit.js`, `lib/estimate.js`):
 | Raydium CLMM, Orca Whirlpool, PancakeSwap v3 | constant product with an *empirical* depth: regression of price change on net signed flow over the pool's last 300 trades (falls back to reserve / 2 when the fit is weak) |
 | Meteora DLMM | same as CLMM |
 
-The fee is read from the trades (consecutive small buy/sell pairs differ by 2 x fee), default 0.25% (1.25% on the pump.fun curve), plus 0.03% for a SOL hop. Pools whose own price is more than 25% away from the coin's price are ignored (CoinGecko lists look-alike pools with fake reserves). A price-impact number is split from the fees with a tiny-sale baseline.
+The fee is read from the trades (consecutive small buy/sell pairs differ by 2 x fee), default 0.25% (1.25% on the pump.fun curve; 0.04% for SOL's concentrated SOL/USDC pools, whose published tiers are 0.01 to 0.05%), plus 0.03% for a SOL hop. Cash coins (USDC, USDT, USD1, PYUSD) count at $1.00 while they hold their peg, because CoinGecko's on-chain USDC price is an average over thin pools (about $0.9975) and cash is paid out 1:1. The wallet's native SOL is counted minus 0.01 SOL kept back for network fees, the USDC account and rent, and the page says so. Pools whose own price is more than 25% away from the coin's price are ignored (CoinGecko lists look-alike pools with fake reserves). A price-impact number is split from the fees with a tiny-sale baseline.
 
-3. **Days to exit** = position value / (share x USD volume the pools traded in 24 h), rounded up. "Sell in pieces" simulates equal daily pieces against today's pools (pools and price assumed unchanged, so it is a simulation, not a forecast; beyond 90 days only the day count is shown).
+3. **Days to exit** = position value / (share x average daily USD volume), rounded up. The average is the last 7 full days of daily candles from the biggest pools (CoinGecko OHLCV, scaled to the pools not read), so one busy or dead day does not decide the plan; without enough history it is the last 24 h. A flag says when today is more than 3 times the average. "Sell in pieces" simulates equal daily pieces against today's pools (pools and price assumed unchanged, so it is a simulation, not a forecast; beyond 90 days only the day count is shown).
 4. **Proof**: Jupiter's live quote for exactly the same raw token amount into USDC, then `miss = (our estimate - Jupiter) / Jupiter`.
 
 ### How accurate is it
@@ -59,6 +66,7 @@ Tested before the app was built (the "spike", `spike/RESULTS.md`): 135 sales of 
 Where it is wrong, and what the page does about it:
 
 * **Liquidity CoinGecko cannot see.** Jupiter also routes through private market makers (BisonFi, Scorch, GoonFi, HumidiFi...) whose inventory is not in pool reserves. For big sales in mid-size coins our number is too *low* (a floor): a $27,000 JTO sale was estimated at $18.2k, Jupiter paid $25.6k (-29%). The proof panel shows it, and says "Jupiter pays more" when we are more than 5% under.
+* **Whale size.** For a big sale of a mid-cap coin, private liquidity that Jupiter can use makes our number a floor (a $27k JTO sale -29%, a $1.26M SOL sale -7%), and RAY at $10M came out 11.6% too high. When the position is bigger than all the pool money CoinGecko shows, the number is a **ceiling**, and the page flags it: the Marinade DAO treasury sample holds $3.2M of MNDE against about $0.5M of pools; we show $141k, Jupiter's quote for the whole sale is $78k. This is the honest limit of using public pool data; the proof panel shows every one of these. For a small or mid-size wallet (the $4,000 case this is built for) the miss is typically well under 1%: see the Orca Climate Fund sample below.
 * **Fast memecoins move between the pool read and the quote** (10 to 40 seconds): two memecoins moved 10 to 20% in that time. Every result shows its quote time.
 * **Dust pools** (a $1 pool): the answer "you would get almost nothing" is right but meaningless.
 
@@ -92,7 +100,7 @@ JUPITER_QUOTE_URL=                                   # optional, default https:/
 
 ### Deploy
 
-A Vercel-style project: `public/` is the static site, `api/wallet.js` and `api/token.js` are the serverless functions (Node 20, no dependencies, `maxDuration` 60 s). Set the variables in the project settings. `npm run smoke -- --url https://YOUR_SITE` checks a deployed copy.
+**Needs a CoinGecko key on the server for pasted wallets**: each coin takes about 1 to 2 minutes on the keyless public tier (rate limit 30 calls a minute), and a Vercel function is cut at 60 s. With a key (Analyst plan or a Demo key) a whole wallet fills in within seconds. A Vercel-style project: `public/` is the static site, `api/wallet.js` and `api/token.js` are the serverless functions (Node 20, no dependencies, `maxDuration` 60 s). Set the variables in the project settings. `npm run smoke -- --url https://YOUR_SITE` checks a deployed copy.
 
 ## How CoinGecko API is used
 
@@ -109,13 +117,20 @@ Per coin that is about 3 requests (pools, 1 to 3 trade lists); a wallet look-up 
 
 Jupiter is only the auditor. No figure in the table, the totals or the exit plan comes from Jupiter; it is shown next to ours so a reader can judge the estimate.
 
-Not used, honestly: the Analyst-tier wallet endpoints (balances, PnL, trades by wallet), liquidity events and OHLCV. No key was available while this was built, so balances come from the Solana RPC. They are the obvious next step (wallet PnL for "bought for / shown / real", liquidity events for "pool now vs. peak", OHLCV for a 7-day volume average).
+Also used, added on 11 Dec:
+
+| Endpoint | Used for |
+| --- | --- |
+| `pools/{pool}/ohlcv/day` | the daily volume of the last 7 full days for the biggest pool on the public tier, up to 3 pools with a key: the days-to-exit plan rests on this average instead of one day (tested live on the public tier) |
+| `wallets/{address}/pnl?networks=solana` (Analyst plan and up) | "Bought for about $X, shown $Y, real worth $Z" on each coin. Written to CoinGecko's documented response; **the paid plan was not available when this was built, so it is covered by tests against that documented shape, not by a live call.** It is off for the public tier and for plans without it, and by default it only runs for the public sample wallets (`PNL_WALLETS`, a trading history is more personal than a balance) |
+
+Not used, honestly: the wallet balances and trades-by-wallet endpoints (balances come from the Solana RPC, which is exact and free) and liquidity events (a "pool now vs. peak" view is the obvious next step).
 
 ## How Solana is used
 
 `lib/solana.js` talks plain JSON-RPC (no SDK):
 
-* `getBalance` plus `getTokenAccountsByOwner` (`jsonParsed`) for **both** token programs (SPL Token and Token-2022): everything a wallet holds, read straight from the chain. Several accounts of one coin are merged, native and wrapped SOL are added together, NFTs and empty accounts are skipped, and amounts are exact integers (BigInt) up to 1e30.
+* `getBalance` plus `getTokenAccountsByOwner` (`jsonParsed`) for **both** token programs (SPL Token and Token-2022): everything a wallet holds, read straight from the chain. Several accounts of one coin are merged, native and wrapped SOL are added together, NFTs and empty accounts are skipped, and amounts are exact integers (BigInt) up to 1e30. 0.01 SOL of native SOL is kept back (fees, USDC account, rent) and not counted as sold.
 * The exact raw integer amount read from the chain is the amount sent to the quote, so the proof panel audits the same sale.
 * Jupiter's quote API reads the Solana DEX routes (Raydium, Orca, Meteora, pump.fun and private AMMs) for the live comparison.
 * Every wallet links to Solscan so a reader can verify the balances.
@@ -144,6 +159,7 @@ npm test
 * `test/exit.test.js`: the maths against closed forms (constant product, fees, impact, days to exit, junk pools, huge positions).
 * `test/accuracy.test.js`: the 135 saved real sales: median under 2% (measured 0.65%), p90 under 10%, worst under 35%, out-of-sample run under 2%.
 * `test/clients.test.js`, `test/handlers.test.js`: CoinGecko client (key header, spacing, cache, 429), Solana wallet reads (merge, native + wrapped SOL, NFTs, big numbers), Jupiter, and the two endpoints (bad input, caches, limits, outages, call order).
+* `test/extras.test.js`: 7-day volume and the exit plan, the SOL fee, the USDC peg, the SOL kept back, wallet PnL (mocked to CoinGecko's documented shape), sample wallets.
 * `test/layout.test.js`: Playwright at 360, 390, 768, 1280 and 1920 px on the real recorded answers: no sideways scroll, nothing clipped, wording checked.
 * `scripts/smoke.js`: live, against the real APIs.
 

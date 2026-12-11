@@ -31,7 +31,7 @@ async function check(label, get) {
   const b = r.body;
   const ok = r.status === 200 && b.ok && b.real > 0 && b.real <= b.shown && b.proof && b.proof.status === 'ok' && Number.isFinite(b.proof.errPct) && b.plan && b.plan[10];
   console.log((ok ? 'PASS' : 'FAIL') + '  ' + label.padEnd(5) + ((Date.now() - t0) / 1000).toFixed(1).padStart(6) + ' s  ' + (ok
-    ? 'shown ' + usd(b.shown) + ' -> real ' + usd(b.real) + ' (-' + b.haircutPct.toFixed(1) + '%), exit ' + b.plan[10].days + ' d at 10%, Jupiter ' + usd(b.proof.jupiterUsd) + ', our miss ' + b.proof.errPct.toFixed(1) + '%'
+    ? 'shown ' + usd(b.shown) + ' -> real ' + usd(b.real) + ' (-' + b.haircutPct.toFixed(1) + '%), exit ' + b.plan[10].days + ' d at 10% of ' + (b.volume7 ? '7-day avg volume ' + usd(b.volume7) : '24 h volume (no OHLCV history)') + ', Jupiter ' + usd(b.proof.jupiterUsd) + ', our miss ' + b.proof.errPct.toFixed(1) + '%'
     : r.status + ' ok=' + b.ok + ' proof=' + JSON.stringify(b.proof) + ' ' + (b.error || b.reason || '')));
   return ok;
 }
