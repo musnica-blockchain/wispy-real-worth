@@ -15,7 +15,7 @@ Date: 11 Dec 2026. Verdict: **GO**. Median error against live Jupiter quotes is 
 The fee is read from the trades (consecutive small buy/sell pairs differ by 2 x fee), default 0.25% (1.25% pump.fun curve). Pools are used only if paired with SOL or a stablecoin and priced within 25% of the token price. The sale is then split across all usable pools by greedy best marginal price (what a router does), plus a 0.03% hop cost for SOL-paired routes. Prices are the token's `price_usd` (every pool is aligned to it; per-pool prices were noisier).
 
 ## How it was tested
-- `spike/collect.js`: per token, CoinGecko token + pools right before 3 live Jupiter quotes (`lite-api.jup.ag`, token to USDC, sale sizes about 0.16%, 0.8% and 4% of the pool liquidity, from $2 to $100,000) and a $3 "fee probe"; trades afterwards. Requests: Jupiter at most 1 per second, CoinGecko public API with 3.5 s gaps (it still answered 429 on about a third of the calls and the client backed off).
+- `spike/collect.js`: per token, CoinGecko token + pools right before 3 live Jupiter quotes (`lite-api.jup.ag`, token to USDC, sale sizes about 0.16%, 0.8% and 4% of the pool liquidity, from $2 to $100,000) and a $3 "fee probe"; trades afterwards. Requests: Jupiter at most 1 per second, CoinGecko public API with 3.5 s gaps (it still answered 429 on about 40% of the calls and the client backed off).
 - Run 1 (33 tokens, used to build the estimator, dev/holdout split by token hash) and run 2 (16 NEW tokens picked by address hash, stratified by pool type, estimator parameters frozen = out-of-sample).
 - Error = (our estimate - Jupiter out) / Jupiter out, in USD received.
 - Tokens dropped: 4 (1b, DERP, MAYHEM, pruple) had no Jupiter route (pump.fun curve tokens that graduated or died while we ran), 1 (CoT) had no pool paired with SOL or a stablecoin. 44 tokens and 135 test sales remain.
@@ -31,7 +31,7 @@ The median is helped by small sales that lose little. Harder cases: sales where 
 
 ## Where it is wrong (say this honestly in the app)
 1. **Liquidity CoinGecko does not see.** Jupiter routes much volume through private "prop" AMMs (BisonFi, Scorch, GoonFi, HumidiFi...). Their inventory is not in pool reserves. For big sales in mid-cap tokens our estimate is too LOW (conservative): JTO $27K sale: we say 18.2K, Jupiter pays 25.6K (-28.9%); $87K-$100K sales of ORCA, WBTC, STONK, JUP: -6% to -9%. Product wording: "at least, from the pools CoinGecko tracks".
-2. **Fast memecoins move between snapshots** (data is 10-40 s old by the time you compare): BITPE fell 10% and LOVE 20% between the CoinGecko read and the quote (we were +10% and +24% too high). Show "as of HH:MM:SS" and re-fetch right before comparing.
+2. **Fast memecoins move between snapshots** (data is 10-40 s old by the time you compare): BITPE and LOVE (their last trades show a falling price) were about 10% and 20% lower at quote time than at the CoinGecko read the CoinGecko read and the quote (we were +10% and +24% too high). Show "as of HH:MM:SS" and re-fetch right before comparing.
 3. **Dust pools** (a $1 pool, 98% loss): right answer, but meaningless.
 4. API budget: about 5 CoinGecko calls per token (token, pools, 3 trade lists). A 10-token wallet is about 50 calls, fine with a key (the public tier is not).
 
