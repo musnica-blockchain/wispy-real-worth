@@ -169,6 +169,6 @@ TEAM_HANDLES
 
 ## License
 
-MIT, see `LICENSE`. Fonts: SIL Open Font License 1.1.
+MIT, see `LICENSE` (the code). The Wispy name and logo are not covered by it: please do not use them for your own product. Fonts: SIL Open Font License 1.1.
 
 Data by [CoinGecko API](https://www.coingecko.com/en/api)
