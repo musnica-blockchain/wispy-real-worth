@@ -16,6 +16,14 @@ test('gecko client: pro base + key header when a key is set', async () => {
   assert.equal(g.isPublic, false);
 });
 
+test('gecko client: a Demo key on api.coingecko.com goes in the demo header', async () => {
+  const seen = [];
+  const g = makeClient({ env: { COINGECKO_API_KEY: 'demo-key', COINGECKO_BASE: 'https://api.coingecko.com/api/v3/onchain' }, diskDir: '', fetch: async (u, o) => { seen.push([u, o.headers]); return resp(200, { ok: 1 }); } });
+  await g.get('/networks/solana/tokens/multi/a');
+  assert.equal(seen[0][1]['x-cg-demo-api-key'], 'demo-key');
+  assert.equal(seen[0][1]['x-cg-pro-api-key'], undefined);
+});
+
 test('gecko client: public base sends no key and spaces calls out', async () => {
   const times = [];
   const g = makeClient({ env: { COINGECKO_API_KEY: 'ignored', COINGECKO_BASE: 'https://api.geckoterminal.com/api/v2' }, diskDir: '', minGapMs: 60, fetch: async (u, o) => { times.push(Date.now()); assert.equal(o.headers['x-cg-pro-api-key'], undefined); return resp(200, { n: times.length }); } });

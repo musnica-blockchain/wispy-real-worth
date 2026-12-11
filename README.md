@@ -81,13 +81,13 @@ node scripts/record.js      # re-record those answers (live APIs; slow without a
 
 ```
 COINGECKO_API_KEY=                                   # your CoinGecko key (empty = free public API)
-COINGECKO_BASE=https://pro-api.coingecko.com/api/v3/onchain
+COINGECKO_BASE=                                      # empty = pro host with a key, public API without one
 SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 JUPITER_QUOTE_URL=                                   # optional, default https://lite-api.jup.ag/swap/v1/quote
 ```
 
-* With a CoinGecko key, requests go to `COINGECKO_BASE` with the `x-cg-pro-api-key` header. The key lives only in the serverless function; the browser never sees it. No secret is in the repository.
-* Without a key set `COINGECKO_BASE=https://api.geckoterminal.com/api/v2` (same data shapes, about 30 requests a minute). The client spaces calls 2.3 s apart and backs off on 429, so a wallet of 12 coins takes several minutes that way. **Use a key for a live demo.**
+* With a CoinGecko key, requests go to `https://pro-api.coingecko.com/api/v3/onchain` with the `x-cg-pro-api-key` header (a free Demo key: set `COINGECKO_BASE=https://api.coingecko.com/api/v3/onchain`, sent as `x-cg-demo-api-key`). The key lives only in the serverless function; the browser never sees it. No secret is in the repository.
+* Without a key (and `COINGECKO_BASE` empty) it uses the public `https://api.geckoterminal.com/api/v2` (same data shapes, about 30 requests a minute). The client spaces calls 2.3 s apart and backs off on 429, so a wallet of 12 coins takes several minutes that way. **Use a key for a live demo.**
 * `SOLANA_RPC_URL`: the public mainnet endpoint reads wallets (`getBalance`, `getTokenAccountsByOwner`) but is rate limited; any provider endpoint works better.
 
 ### Deploy

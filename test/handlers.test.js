@@ -118,12 +118,14 @@ test('token: unknown coin and no route are reported, never invented', async () =
   assert.equal(b.ok, true); assert.equal(b.proof.status, 'no-route'); assert.equal(b.proof.errPct, undefined);
 });
 
-test('token: stablecoin is cash with real = shown and no Jupiter call', async () => {
-  const gt = { get: async (p) => (p.endsWith('/tokens/' + USDC) ? { data: { attributes: { symbol: 'USDC', name: 'USD Coin', price_usd: '0.9998', decimals: 6 } } } : { __notFound: true }) };
+test('token: stablecoin is cash with real = shown, no Jupiter call and no pool/trade calls', async () => {
+  const asked = [];
+  const gt = { get: async (p) => (asked.push(p), p.endsWith('/tokens/' + USDC) ? { data: { attributes: { symbol: 'USDC', name: 'USD Coin', price_usd: '0.9998', decimals: 6 } } } : { __notFound: true }) };
   const jup = fakeJup([]);
   const h = makeHandlers({ gt, jup, rpc: rpcOf([]) });
   const b = (await h.token(USDC, '2500000000', 6)).body;
   assert.equal(b.kind, 'cash'); assert.equal(b.real, b.shown); assert.equal(jup.calls.length, 0);
+  assert.deepEqual(asked, ['/networks/solana/tokens/' + USDC], 'one CoinGecko call only');
 });
 
 test('token: cache, shared in-flight work, visitor limit, outage and busy answers', async () => {
