@@ -10,7 +10,7 @@ const CHAIN_LABELS = {
   bsc: 'BNB',
   polygon_pos: 'Polygon',
   optimism: 'Optimism',
-  avax: 'Avalanche'
+  avax: 'Avalanche', linea: 'Linea', zksync: 'zkSync', unichain: 'Unichain', 'world-chain': 'World Chain', hyperevm: 'HyperEVM', monad: 'Monad', stable: 'Stable', robinhood: 'Robinhood', arc: 'Arc'
 };
 
 let SAMPLES = [];
