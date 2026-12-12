@@ -20,8 +20,8 @@ async function record(h, s) {
   await Promise.all([0, 1].map(async () => {
     while (i < queue.length) {
       const x = queue[i++]; const t0 = Date.now();
-      let r = await h.token(x.mint, x.raw, x.decimals, 'rec');
-      if (r.status !== 200) r = await h.token(x.mint, x.raw, x.decimals, 'rec'); // one more try
+      let r = await h.token(x.mint, x.raw, x.decimals, 'rec', x.network || 'solana');
+      if (r.status !== 200) r = await h.token(x.mint, x.raw, x.decimals, 'rec', x.network || 'solana'); // one more try
       tokens[x.mint] = r.status === 200 ? r.body : { __error: 'recording failed: ' + r.status };
       console.log(s.id, x.symbol, r.status, ((Date.now() - t0) / 1000).toFixed(0) + 's', r.body.ok ? Math.round(r.body.real) + ' / ' + Math.round(r.body.shown) : r.body.reason || r.body.error);
     }

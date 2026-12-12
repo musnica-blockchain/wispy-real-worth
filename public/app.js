@@ -1,299 +1,1234 @@
 'use strict';
-// Plain browser script: no framework, no keys. Talks only to our own /api/wallet and /api/token.
+// Plain browser script: no framework, no inline styles/HTML, talks only to /api/wallet, /api/token, and /samples/*.
 const $ = (id) => document.getElementById(id);
-const ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-// Sample wallets (public/samples/index.json): addresses an organisation publishes itself, or program-owned vaults. Never a private person's wallet.
+const ADDR = /^(0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const CHAIN_LABELS = {
+  eth: 'Ethereum',
+  base: 'Base',
+  arbitrum: 'Arbitrum',
+  bsc: 'BNB',
+  polygon_pos: 'Polygon',
+  optimism: 'Optimism',
+  avax: 'Avalanche'
+};
+
 let SAMPLES = [];
-const state = { wallet: null, rows: new Map(), pct: 10, sort: 'value', run: 0 };
+const state = {
+  wallet: null,
+  address: '',
+  recordedAt: null,
+  sampleId: null,
+  rows: new Map(),
+  expanded: new Set(),
+  pct: 10,
+  sort: 'value',
+  run: 0,
+  revealedDesktop: new Set(),
+  revealedCards: new Set(),
+  observers: [],
+  activeCard: 0
+};
 
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function link(label, url) { const a = el('a', null, label); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; }
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
 
-// ---- number formats (all plain text, JetBrains Mono in CSS) ----
+function reducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function isMobile() {
+  return window.innerWidth < 640;
+}
+
+function rowKey(h) {
+  return (h.network || 'solana') + ':' + h.mint;
+}
+
+function tokenFor(h) {
+  return state.rows.get(rowKey(h)) || state.rows.get(h.mint) || null;
+}
+
+function chainLabel(h) {
+  const net = h.network || 'solana';
+  if (net === 'solana') return '';
+  return CHAIN_LABELS[net] || net;
+}
+
+function shortAddr(a) {
+  if (!a || a.length <= 12) return a || '';
+  return a.slice(0, 6) + '…' + a.slice(-4);
+}
+
+function savedLabel(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Saved';
+  return 'Saved ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()];
+}
+
+// ---- Number formatting ----
 function usd(n) {
   if (n == null || !Number.isFinite(n)) return '–';
   const a = Math.abs(n);
-  if (a >= 1000) return '$' + Math.round(n).toLocaleString('en-US');
-  if (a >= 1) return '$' + n.toFixed(2);
-  if (a >= 0.01) return '$' + n.toFixed(2);
+  if (a >= 1000) return '$' + Math.round(a).toLocaleString('en-US');
+  if (a >= 0.01) return '$' + a.toFixed(2);
   return a === 0 ? '$0' : '<$0.01';
 }
-function priceUsd(n) {
+
+function lossUsd(n) {
   if (n == null || !Number.isFinite(n)) return '–';
-  const a = Math.abs(n);
-  if (a >= 1000) return '$' + Math.round(n).toLocaleString('en-US');
-  if (a >= 1) return '$' + n.toFixed(2);
-  if (a >= 0.01) return '$' + n.toFixed(4);
-  if (a === 0) return '$0';
-  return '$' + n.toPrecision(3);
-}
-function qty(n) {
-  if (n >= 1e15) return n.toExponential(2).replace('e+', ' × 10^');
-  if (n >= 1e12) return (n / 1e12).toFixed(2) + 'T';
-  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
-  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
-  if (n >= 1000) return Math.round(n).toLocaleString('en-US');
-  if (n >= 1) return n.toFixed(2);
-  return n.toPrecision(3);
-}
-const pc = (n, d = 1) => (n >= 10 ? Math.round(n) + '%' : n.toFixed(d) + '%');
-const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + pc(Math.abs(n));
-const ratioColor = (r) => (r >= 0.95 ? 'var(--mint)' : r >= 0.7 ? 'var(--amber)' : 'var(--rose)');
-const daysText = (d) => (d <= 1 ? 'about a day' : d > 365 ? 'more than a year' : d + ' days');
-const daysColor = (d) => (d <= 1 ? 'var(--mint)' : d <= 7 ? 'var(--amber)' : 'var(--rose)');
-const clock = (iso) => new Date(iso).toUTCString().slice(17, 25) + ' UTC';
-
-// ---- result rendering ----
-function logo(r) {
-  if (r.image && /^https:\/\//.test(r.image)) {
-    const i = el('img', 'logo'); i.src = r.image; i.alt = ''; i.width = 40; i.height = 40; i.referrerPolicy = 'no-referrer'; i.loading = 'lazy';
-    i.onerror = () => i.replaceWith(el('div', 'ph')); return i;
-  }
-  return el('div', 'ph');
+  return n < 0.005 ? '$0' : '−' + usd(n);
 }
 
-function shownSpan(v) { const sp = el('span', null, 'Shown '); sp.append(Object.assign(el('b'), { textContent: usd(v) })); return sp; }
-function planFor(t) { return t && t.plan ? t.plan[state.pct] : null; }
-
-function card(h) {
-  const t = state.rows.get(h.mint); // the estimate, once it arrived
-  const c = el('article', 'coin' + (h.kind === 'cash' ? ' cash' : '') + (!t && h.kind !== 'cash' ? ' pending' : ''));
-  c.dataset.mint = h.mint;
-  const top = el('div', 'top');
-  top.append(logo(h));
-  const shortMint = h.kind === 'cash' ? '' : ' · ' + h.mint.slice(0, 4) + '…' + h.mint.slice(-4);
-  const nm = el('div', 'nm'); nm.append(el('b', null, h.symbol || h.name || 'Unknown'), el('small', null, qty(h.amount) + ' · ' + priceUsd(h.price) + ' each' + shortMint));
-  top.append(nm);
-  const real = el('div', 'real');
-  real.append(el('div', 'v', ''), el('div', 'l', 'real worth'));
-  top.append(real); c.append(top);
-
-  const meter = el('div', 'meter'); meter.append(el('i')); c.append(meter);
-  const line = el('div', 'line'); c.append(line);
-  const v = real.firstChild;
-
-  if (h.kind === 'cash') {
-    v.textContent = usd(h.shown); c.style.setProperty('--c', 'var(--mint)'); meter.firstChild.style.setProperty('--w', '100%');
-    line.append(el('span', null, 'Cash-like, no sale needed. Shown value equals real worth.'));
-    return c;
-  }
-  if (!t) {
-    v.append(el('span', 'skel'));
-    line.append(shownSpan(h.shown));
-    if (!h.check) { v.textContent = '–'; line.append(el('span', null, h.shown < 1 ? 'Too small to check (under $1)' : 'Not checked (outside the 12 biggest)')); c.classList.remove('pending'); }
-    else line.append(el('span', null, 'Reading pools and trades…'));
-    return c;
-  }
-  if (t.__error) {
-    c.classList.add('fail'); v.textContent = '–';
-    line.append(shownSpan(h.shown), el('span', null, t.__error));
-    const b = el('button', 'retry', 'Try again'); b.type = 'button'; b.addEventListener('click', () => { state.rows.delete(h.mint); renderAll(); checkOne(h, state.run); }); line.append(b);
-    return c;
-  }
-  if (!t.ok) {
-    c.classList.add('fail'); v.textContent = '–';
-    line.append(shownSpan(h.shown), el('span', null, t.reason));
-    if (t.proof && t.proof.status === 'ok') line.append(el('span', null, 'Jupiter would pay about ' + usd(t.proof.jupiterUsd) + ' for it today.'));
-    return c;
-  }
-  const ratio = t.shown > 0 ? t.real / t.shown : 1;
-  c.style.setProperty('--c', ratioColor(ratio));
-  v.textContent = usd(t.real);
-  meter.firstChild.style.setProperty('--w', Math.max(1, Math.round(ratio * 100)) + '%');
-  line.append(shownSpan(t.shown));
-  const gapEl = el('span', 'gap'); gapEl.append(Object.assign(el('b'), { textContent: t.haircutPct < 0.05 ? '0%' : '−' + pc(t.haircutPct) }), document.createTextNode(' lost to fees and price impact'));
-  line.append(gapEl);
-  if (h.pnl && h.pnl.costUsd > 0) {
-    const pn = el('p', 'exit cost'); pn.append(document.createTextNode('Bought for about '), Object.assign(el('b'), { textContent: usd(h.pnl.costUsd) }), document.createTextNode(' (average buy ' + priceUsd(h.pnl.avgBuyUsd) + ') · shown ' + usd(t.shown) + ' · real worth ' + usd(t.real) + ' · CoinGecko wallet PnL')); c.append(pn);
-  }
-
-  const p = planFor(t);
-  const ex = el('p', 'exit');
-  if (p) {
-    ex.append(document.createTextNode('Days to exit at ' + state.pct + '% of daily volume' + (t.volume7 ? ' (7-day average)' : '') + ': '));
-    const b = el('b', null, daysText(p.days)); b.style.setProperty('--cx', daysColor(p.days)); ex.append(b);
-    if (p.days > 1) ex.append(document.createTextNode(' (up to ' + usd(p.perDayUsd) + ' a day)'));
-    if (p.days > 365) ex.append(document.createTextNode('. The pools trade very little compared with this position.'));
-  } else ex.append(document.createTextNode('Days to exit: no trading volume found, so no estimate.'));
-  c.append(ex);
-
-  if (t.flags.length) { const ul = el('ul', 'flags'); for (const f of t.flags) ul.append(el('li', f.level === 'watch' ? 'watch' : '', f.text)); c.append(ul); }
-
-  const d = el('details', 'more'); d.append(el('summary', null, 'How we got this number'));
-  const dl = el('dl');
-  const row = (k, val) => { dl.append(el('dt', null, k), el('dd', null, val)); };
-  row('Fees and hops', t.feesPct < 0.005 ? '0%' : pc(t.feesPct, 2));
-  row('Price impact of this size', t.impactPct < 0.005 ? '0%' : pc(t.impactPct, 2));
-  const big = t.split.filter((x) => x.share >= 0.01).sort((a, b) => b.share - a.share);
-  row('Pools used', t.pools + (t.pools === 1 ? ' pool' : ' pools') + (big.length ? ': ' + big.slice(0, 3).map((x) => x.dex + ' ' + Math.round(x.share * 100) + '%').join(', ') + (big.length > 3 ? ' and ' + (big.length - 3) + ' more' : '') : ''));
-  row('Pool money we can see', usd(t.liquidity));
-  row('Volume, last 24 h', usd(t.volume24));
-  if (t.volume7) row('Volume, daily average of ' + t.volume7Days + ' days', usd(t.volume7));
-  d.append(dl);
-  if (p && p.days > 1 && p.chunkedRealUsd != null) d.append(el('p', null, 'Simulation, not advice: if you sold over ' + p.days + ' days (up to ' + usd(p.perDayUsd) + ' a day) and the pools stayed as they are now, you would receive about ' + usd(p.chunkedRealUsd) + ' instead of ' + usd(t.real) + '. Prices and pools change every day.'));
-  c.append(d);
-
-  const pr = t.proof;
-  if (pr && pr.status === 'ok' && pr.errPct != null) {
-    const w = el('p', 'exit'); w.append(document.createTextNode('Jupiter live quote for the same sale: '), Object.assign(el('b'), { textContent: usd(pr.jupiterUsd) }), document.createTextNode(' · our miss ' + signed(pr.errPct))); c.append(w);
-  }
-  return c;
+function pctFmt(n) {
+  if (n == null || !Number.isFinite(n)) return '–';
+  if (n < 0.05) return '0%';
+  if (n >= 10) return Math.round(n) + '%';
+  return n.toFixed(1) + '%';
 }
 
-function renderList() {
-  const list = $('list'); list.replaceChildren();
-  const rows = state.wallet.holdings.slice();
-  const key = (h) => { const t = state.rows.get(h.mint); return t && t.ok && t.shown > 0 ? t.real / t.shown : 2; };
-  if (state.sort === 'trapped') rows.sort((a, b) => key(a) - key(b) || b.shown - a.shown);
-  for (const h of rows) list.append(card(h));
-  const c = state.wallet.counts;
-  const parts = [];
-  if (c.unpriced > 0) parts.push(c.unpriced + ' token' + (c.unpriced === 1 ? '' : 's') + ' with no CoinGecko price (not counted, often spam airdrops or NFTs)');
-  if (c.lookedAt < c.coins) parts.push('priced the first ' + c.lookedAt + ' of ' + c.coins + ' tokens held');
-  $('more').textContent = parts.join('. ') + (parts.length ? '.' : '');
+function lossPctFmt(n) {
+  if (n == null || !Number.isFinite(n)) return '–';
+  return n < 0.05 ? '0%' : '−' + pctFmt(n);
 }
 
-function renderTotals() {
-  const w = state.wallet; const box = $('totals'); box.replaceChildren();
-  let shown = 0; let real = 0; let done = 0; let settled = 0; let want = 0; let longest = 0; let small = 0; let smallN = 0; let skipped = 0; let skippedN = 0; let noPlanN = 0;
+function daysText(days, hasPlan, isCashOnly) {
+  if (isCashOnly) return '0 days';
+  if (!hasPlan) return 'No data';
+  if (days > 90) return '90+ days';
+  if (days <= 1) return '1 day';
+  return days + ' days';
+}
+
+function coinDaysCell(h, t) {
+  if (h.kind === 'cash') return '–';
+  if (!t || !t.ok) return '–';
+  const p = t.plan ? t.plan[String(state.pct)] : null;
+  if (!p || !p.days) return '–';
+  if (p.days > 90) return '90+';
+  return String(p.days);
+}
+
+function coinDaysFull(h, t) {
+  if (h.kind === 'cash') return '–';
+  if (!t || !t.ok) return '–';
+  const p = t.plan ? t.plan[String(state.pct)] : null;
+  if (!p || !p.days) return '–';
+  if (p.days > 90) return '90+ days';
+  return p.days <= 1 ? '1 day' : p.days + ' days';
+}
+
+// ---- Stats & Sorting ----
+function computeStats() {
+  const w = state.wallet;
+  let shown = 0;
+  let real = 0;
+  let keep = 0;
+  let maxDays = 0;
+  let hasPlan = false;
+  let want = 0;
+  let settled = 0;
+  let done = 0;
+  const spans = [];
+  let stuck = 0;
+  let realSellable = 0;
+
   for (const h of w.holdings) {
-    if (h.kind === 'cash') { shown += h.shown; real += h.shown; continue; }
-    if (!h.check) { small += h.shown; smallN++; continue; }
+    if (h.kind === 'cash') {
+      shown += h.shown;
+      real += h.shown;
+      keep += h.shown;
+      realSellable += h.shown;
+      continue;
+    }
+    if (!h.check) continue;
     want++;
-    const t = state.rows.get(h.mint);
+    const t = tokenFor(h);
     if (!t) continue;
     settled++;
     if (t.ok) {
-      done++; shown += t.shown; real += t.real;
-      const p = planFor(t);
-      if (p) { if (p.days > longest) longest = p.days; } else noPlanN++;
-    } else { skipped += h.shown; skippedN++; }
+      done++;
+      shown += t.shown;
+      real += t.real;
+      const p = t.plan ? t.plan[String(state.pct)] : null;
+      if (p && p.days > 0) {
+        hasPlan = true;
+        spans.push({ days: p.days, usd: t.shown });
+      }
+      if (p && p.days > 0 && p.days <= 90) {
+        keep += p.chunkedRealUsd != null ? p.chunkedRealUsd : t.real;
+        realSellable += t.real;
+      } else {
+        stuck += t.shown; // needs more than 90 days (or has no volume): cannot really be sold
+      }
+    }
   }
+
+  // Days to sell everything that CAN be sold (<= 90 days); coins that would take longer are shown apart as "stuck".
+  // Value-weighted: the day by which 95% of the sellable value is sold (a $100 coin must not set the answer).
+  const sellable = spans.filter((x) => x.days <= 90).sort((x, y) => x.days - y.days);
+  const sellTotal = sellable.reduce((n, x) => n + x.usd, 0);
+  let acc = 0;
+  for (const x of sellable) { acc += x.usd; maxDays = x.days; if (acc >= 0.95 * sellTotal) break; }
+  if (!maxDays && spans.length) maxDays = Math.min(...spans.map((x) => x.days));
+
+  const loss = Math.max(0, shown - real);
+  const lossPct = shown > 0 ? (loss / shown) * 100 : 0;
+  const realPct = shown > 0 ? Math.max(0, Math.min(100, (real / shown) * 100)) : 0;
+  const lossBarPct = shown > 0 ? Math.max(0, Math.min(100, 100 - realPct)) : 0;
+  const extra = Math.max(0, keep - realSellable);
   const allSettled = settled === want;
-  const tot = (cls, l, v, s) => { const d = el('div', 'tot ' + cls); d.append(el('div', 'l', l), el('div', 'v', v), el('div', 's', s)); return d; };
-  const ratio = shown > 0 ? real / shown : 1;
-  const a = tot('', 'Shown value', usd(shown), 'amount × price');
-  const b = tot('real', 'Real worth if sold today', usd(real), !allSettled ? 'so far: ' + settled + ' of ' + want + ' coins checked' : 'estimated, after fees and price impact');
-  if (allSettled || done > 0) b.style.setProperty('--c', ratioColor(ratio));
-  const gap = shown - real;
-  const ready = allSettled || done > 0;
-  const g = tot('', 'Gap', ready ? (gap < 0.005 ? '$0' : '−' + usd(gap)) : '–', ready && shown > 0 ? (ratio >= 0.9995 ? 'nothing lost' : '−' + pc(100 * (1 - ratio)) + ' of the shown value') : '');
-  box.append(a, b, g);
-  const f = el('div', 'full');
-  const exitSummary = !allSettled ? 'working…'
-    : longest ? daysText(longest) + ' at ' + state.pct + '% of daily volume.' + (noPlanN ? ' (' + noPlanN + ' coin' + (noPlanN === 1 ? '' : 's') + ' had no volume data.)' : '')
-    : noPlanN ? 'no trading volume found, so no estimate.'
-    : want === 0 ? 'no sale needed (cash only).'
-    : done === 0 ? 'unavailable.'
-    : 'no coin needs more than a day.';
-  f.append(Object.assign(el('b'), { textContent: 'Longest exit: ' }), document.createTextNode(exitSummary));
-  if (smallN) f.append(document.createTextNode(' Not included: ' + smallN + ' small or unchecked coin' + (smallN === 1 ? '' : 's') + ' (shown ' + usd(small) + ').'));
-  if (skippedN) f.append(document.createTextNode(' Could not estimate: ' + skippedN + ' coin' + (skippedN === 1 ? '' : 's') + ' (shown ' + usd(skipped) + ').'));
-  if (w.counts.reservedSol > 0) f.append(document.createTextNode(' ' + w.counts.reservedSol + ' SOL of the native SOL is kept back for network fees and rent and is not counted.'));
-  box.append(f);
+  const isCashOnly = want === 0 && shown > 0;
+  const hasLoss = loss >= 0.005;
+
+  return {
+    shown,
+    real,
+    loss,
+    lossPct,
+    realPct,
+    lossBarPct,
+    hasLoss,
+    keep,
+    extra,
+    stuck,
+    maxDays,
+    hasPlan,
+    isCashOnly,
+    want,
+    settled,
+    done,
+    allSettled
+  };
 }
 
-function renderProof() {
-  const box = $('proof'); box.replaceChildren();
-  const items = [];
-  for (const h of state.wallet.holdings) { const t = state.rows.get(h.mint); if (t && t.proof && t.kind !== 'cash') items.push({ h, t }); }
-  const hd = el('div', 'pr h'); for (const x of ['Coin and sale', 'Our estimate', 'Jupiter quote', 'Our miss']) hd.append(el('span', x === 'Coin and sale' ? '' : 'm', x)); box.append(hd);
-  const errs = [];
-  for (const { h, t } of items) {
-    const p = t.proof; const r = el('div', 'pr');
-    const c = el('span', 'c', (h.symbol || h.name || 'Unknown') + ' · ' + qty(t.amount != null ? t.amount : h.amount)); r.append(c);
-    const est = el('span', 'm', t.ok ? usd(t.real) : '–'); est.dataset.l = 'Our estimate';
-    const jq = el('span', 'm', p.status === 'ok' ? usd(p.jupiterUsd) : '–'); jq.dataset.l = 'Jupiter quote';
-    const er = el('span', 'e', p.status === 'ok' && p.errPct != null ? signed(p.errPct) : '–'); er.dataset.l = 'Our miss';
-    if (p.status === 'ok' && p.errPct != null) { errs.push(Math.abs(p.errPct)); er.style.setProperty('--c', Math.abs(p.errPct) <= 5 ? 'var(--mint)' : Math.abs(p.errPct) <= 15 ? 'var(--amber)' : 'var(--rose)'); }
-    r.append(est, jq, er);
-    const note = p.status === 'ok' ? (p.errPct != null && p.errPct < -5 ? 'Jupiter pays more: it also uses market makers CoinGecko does not track, so our number is a floor here.' : p.errPct != null && p.errPct > 5 ? 'Our estimate is above the live quote: the sale may be bigger than the pools can absorb, or the market moved since the pool data. The live quote is the better number.' : '') + (p.route && p.route.length ? ' Route: ' + [...new Set(p.route.map((x) => x.label))].filter(Boolean).join(', ') + ' · quoted ' + clock(p.quotedAt) : '')
-      : p.status === 'no-route' ? 'Jupiter finds no route for this sale right now.' : 'The Jupiter quote was not available, so this one is not audited.';
-    if (note.trim()) r.append(el('span', 'wide', note.trim()));
-    box.append(r);
+function sortedHoldings() {
+  const rows = state.wallet.holdings.slice();
+  if (state.sort === 'trapped') {
+    const rank = (h) => {
+      if (h.kind === 'cash') return { tier: 1, loss: 0, pct: 0, shown: h.shown };
+      const t = tokenFor(h);
+      if (t && t.ok) {
+        const loss = Math.max(0, t.shown - t.real);
+        return { tier: loss > 0.005 ? 0 : 1, loss, pct: t.haircutPct || 0, shown: t.shown };
+      }
+      return { tier: 2, loss: -1, pct: -1, shown: h.shown };
+    };
+    rows.sort((a, b) => {
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra.tier !== rb.tier) return ra.tier - rb.tier;
+      if (rb.loss !== ra.loss) return rb.loss - ra.loss;
+      if (rb.pct !== ra.pct) return rb.pct - ra.pct;
+      return rb.shown - ra.shown;
+    });
+  } else {
+    rows.sort((a, b) => b.shown - a.shown);
   }
-  const n = $('proofnote'); n.replaceChildren();
-  if (errs.length) {
-    const s = errs.slice().sort((a, b) => a - b); const med = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
-    n.append(document.createTextNode('This wallet: median miss ' + pc(med, 2) + ' over ' + errs.length + ' quote' + (errs.length === 1 ? '' : 's') + ', worst ' + pc(s[s.length - 1]) + '. In our own test on 135 sales of 44 coins the median miss was 0.7% and the worst 29% (big sales in mid-size coins, where Jupiter uses liquidity CoinGecko cannot see). Sales bigger than all the pool money are outside that test: there our number is a ceiling, not a promise. The method and the numbers are in the README.'));
-  } else n.textContent = 'Quotes appear here as each coin is checked.';
+  return rows;
 }
 
-function renderAll() { if (!state.wallet) return; renderTotals(); renderList(); renderProof(); }
+// ---- Logo helper ----
+function makeLogo(h) {
+  const letter = (h.symbol || h.name || '?').trim().slice(0, 1);
+  const fallback = () => el('span', 'coin-ph', letter);
+  if (h.image && /^https:\/\//.test(h.image)) {
+    const img = el('img', 'coin-logo');
+    img.src = h.image;
+    img.alt = '';
+    img.width = 28;
+    img.height = 28;
+    img.referrerPolicy = 'no-referrer';
+    img.loading = 'lazy';
+    img.onerror = () => img.replaceWith(fallback());
+    return img;
+  }
+  return fallback();
+}
 
-// ---- data loading ----
+// ---- Motion helpers ----
+function clearObservers() {
+  for (const ob of state.observers) ob.disconnect();
+  state.observers = [];
+}
+
+function countUp(node, from, to, duration, fmt, delay, runId) {
+  if (!node) return;
+  if (reducedMotion() || from === to || !Number.isFinite(to)) {
+    node.textContent = fmt(to);
+    return;
+  }
+  const startAt = performance.now() + (delay || 0);
+  node.textContent = fmt(from);
+  function tick(now) {
+    if (runId !== state.run) return;
+    if (now < startAt) {
+      requestAnimationFrame(tick);
+      return;
+    }
+    const p = Math.min(1, (now - startAt) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    node.textContent = fmt(from + (to - from) * eased);
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function schedule(fn, delay, runId) {
+  if (reducedMotion() || !delay) {
+    if (runId === state.run) fn();
+    return;
+  }
+  setTimeout(() => {
+    if (runId === state.run) fn();
+  }, delay);
+}
+
+function setWorthBar(barEl, keepEl, lossEl, stats, animate, runId) {
+  if (!barEl || !keepEl || !lossEl) return;
+  const hasBoth = stats.realPct > 0.2 && stats.lossBarPct > 0.2;
+  barEl.classList.toggle('has-both', hasBoth);
+  if (!animate || reducedMotion()) {
+    keepEl.style.setProperty('--keep-w', stats.realPct.toFixed(2) + '%');
+    lossEl.style.setProperty('--loss-w', stats.lossBarPct.toFixed(2) + '%');
+    return;
+  }
+  keepEl.style.setProperty('--keep-w', '0%');
+  lossEl.style.setProperty('--loss-w', '0%');
+  schedule(() => {
+    keepEl.style.setProperty('--keep-w', stats.realPct.toFixed(2) + '%');
+  }, 880, runId);
+  schedule(() => {
+    lossEl.style.setProperty('--loss-w', stats.lossBarPct.toFixed(2) + '%');
+  }, 1260, runId);
+}
+
+function buildChunkBars(container, stats, immediate) {
+  container.replaceChildren();
+  container.classList.remove('bars-in');
+  if (!stats.hasPlan || stats.maxDays <= 0) return;
+
+  const shownCount = Math.min(stats.maxDays, 30);
+  for (let i = 0; i < shownCount; i++) {
+    const b = el('span', 'chunk-bar');
+    b.style.setProperty('--i', String(i));
+    container.append(b);
+  }
+  if (stats.maxDays > 30) {
+    const moreText = stats.maxDays > 90 ? '+60+' : '+' + (stats.maxDays - 30);
+    container.append(el('span', 'chunk-more', moreText));
+  }
+  if (immediate || reducedMotion()) {
+    container.classList.add('bars-in');
+  }
+}
+
+function triggerChunkBars(container) {
+  if (!container) return;
+  if (reducedMotion()) {
+    container.classList.add('bars-in');
+    return;
+  }
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      container.classList.add('bars-in');
+    });
+  });
+}
+
+// ---- Desktop Rendering ----
+function renderMetaBar(stats) {
+  $('meta-addr').textContent = shortAddr(state.address);
+  $('meta-addr').title = state.address;
+
+  const status = $('meta-status');
+  if (!stats.allSettled && stats.want > 0) {
+    status.textContent = 'Checking ' + stats.settled + ' / ' + stats.want;
+    status.hidden = false;
+  } else {
+    status.hidden = true;
+  }
+
+  const pill = $('saved-pill');
+  const ref = $('refresh-btn');
+  if (state.recordedAt) {
+    pill.textContent = savedLabel(state.recordedAt);
+    pill.hidden = false;
+    ref.hidden = false;
+    ref.disabled = false;
+    ref.textContent = 'Refresh';
+  } else {
+    pill.hidden = true;
+    ref.hidden = true;
+  }
+}
+
+function applySummaryDesktop(stats, animate, runId) {
+  const lossBox = $('block-summary').querySelector('.stat-loss');
+  lossBox.classList.toggle('has-loss', stats.hasLoss);
+
+  if (animate && !reducedMotion()) {
+    countUp($('val-shown'), 0, stats.shown, 760, usd, 0, runId);
+    countUp($('val-real'), 0, stats.real, 900, usd, 180, runId);
+    countUp($('val-loss'), 0, stats.loss, 820, lossUsd, 360, runId);
+    countUp($('val-pct'), 0, stats.lossPct, 820, lossPctFmt, 360, runId);
+  } else {
+    $('val-shown').textContent = usd(stats.shown);
+    $('val-real').textContent = usd(stats.real);
+    $('val-loss').textContent = lossUsd(stats.loss);
+    $('val-pct').textContent = lossPctFmt(stats.lossPct);
+  }
+  setWorthBar($('worth-bar'), $('worth-keep'), $('worth-loss'), stats, animate, runId);
+}
+
+function applyChunksDesktop(stats, animate, runId) {
+  const daysNode = $('chunks-days');
+  const keepNode = $('chunks-keep');
+  const extraNode = $('chunks-extra');
+  const barsNode = $('chunk-bars');
+
+  const finalDays = daysText(stats.maxDays, stats.hasPlan, stats.isCashOnly);
+  if (animate && !reducedMotion() && stats.hasPlan && stats.maxDays > 0) {
+    const target = Math.min(stats.maxDays, 90);
+    countUp(daysNode, 0, target, 820, (v) => {
+      const r = Math.max(1, Math.round(v));
+      if (stats.maxDays > 90 && r >= 90) return '90+ days';
+      return r === 1 ? '1 day' : r + ' days';
+    }, 0, runId);
+  } else {
+    daysNode.textContent = finalDays;
+  }
+
+  if (animate && !reducedMotion()) {
+    countUp(keepNode, 0, stats.keep, 900, usd, 120, runId);
+  } else {
+    keepNode.textContent = usd(stats.keep);
+  }
+
+  extraNode.textContent = '+' + usd(stats.extra) + ' vs selling today';
+  extraNode.classList.toggle('positive', stats.extra >= 0.5);
+  if (stats.stuck >= 1) extraNode.append(el('span', 'chunks-stuck', usd(stats.stuck) + ' stuck'));
+
+  buildChunkBars(barsNode, stats, !animate);
+  if (animate) triggerChunkBars(barsNode);
+}
+
+function hasCoinDetail(h, t) {
+  const hasPnl = !!(h.pnl && h.pnl.costUsd > 0);
+  const hasProof = !!(t && t.proof && t.proof.status === 'ok' && (h.network || 'solana') === 'solana');
+  return hasPnl || hasProof;
+}
+
+function renderCoinsDesktop() {
+  const list = $('coins-list');
+  list.replaceChildren();
+  const rows = sortedHoldings();
+
+  for (const h of rows) {
+    const t = tokenFor(h);
+    const key = rowKey(h);
+    const item = el('div', 'coin-item');
+    const expandable = hasCoinDetail(h, t);
+    const isOpen = expandable && state.expanded.has(key);
+
+    const rowTag = expandable ? 'button' : 'div';
+    const row = el(rowTag, 'coin-row' + (expandable ? ' expandable' : ''));
+    if (expandable) {
+      row.type = 'button';
+      row.setAttribute('aria-expanded', String(isOpen));
+    }
+
+    // Coin cell
+    const idCell = el('span', 'coin-id');
+    idCell.append(makeLogo(h), el('span', 'coin-sym', h.symbol || h.name || 'Unknown'));
+    const chain = chainLabel(h);
+    if (chain) idCell.append(el('span', 'chain-tag', chain));
+    row.append(idCell);
+
+    // Wallet shows
+    const shownVal = t && t.ok ? t.shown : h.shown;
+    row.append(el('span', 'cell-num', usd(shownVal)));
+
+    // Really worth / You lose / Days
+    if (h.kind === 'cash') {
+      row.append(
+        el('span', 'cell-num', usd(h.shown)),
+        el('span', 'cell-num muted', '0%'),
+        el('span', 'cell-num muted', '–')
+      );
+    } else if (!t && h.check) {
+      const pendingCell = el('span', 'cell-num');
+      pendingCell.append(el('span', 'skel'));
+      row.append(pendingCell, el('span', 'cell-num muted', '–'), el('span', 'cell-num muted', '–'));
+    } else if (t && t.ok) {
+      const hasLoss = t.haircutPct >= 0.05;
+      row.append(
+        el('span', 'cell-num', usd(t.real)),
+        el('span', 'cell-num' + (hasLoss ? ' loss' : ' muted'), lossPctFmt(t.haircutPct)),
+        el('span', 'cell-num' + (coinDaysCell(h, t) === '–' ? ' muted' : ''), coinDaysCell(h, t))
+      );
+    } else {
+      row.append(
+        el('span', 'cell-nodata', 'No data'),
+        el('span', 'cell-num muted', '–'),
+        el('span', 'cell-num muted', '–')
+      );
+    }
+
+    row.append(el('span', 'coin-toggle', expandable ? (isOpen ? '−' : '+') : ''));
+
+    item.append(row);
+
+    // Retry bar for failed live coin check (sibling, never nested in button)
+    if (t && t.__error) {
+      const rbar = el('div', 'coin-retry-bar');
+      const rbtn = el('button', 'btn-ghost', 'Try again');
+      rbtn.type = 'button';
+      rbtn.addEventListener('click', () => {
+        state.rows.delete(rowKey(h));
+        state.rows.delete(h.mint);
+        renderAll(false);
+        checkOne(h, state.run);
+      });
+      rbar.append(rbtn);
+      item.append(rbar);
+    }
+
+    // Expandable detail drawer
+    if (expandable) {
+      const detail = el('div', 'coin-detail');
+      detail.hidden = !isOpen;
+
+      if (h.pnl && h.pnl.costUsd > 0) {
+        const paidPair = el('div', 'detail-pair');
+        paidPair.append(el('span', 'detail-k', 'Paid'), el('span', 'detail-v strong', usd(h.pnl.costUsd)));
+        detail.append(paidPair);
+
+        const realVal = h.kind === 'cash' ? h.shown : (t && t.ok ? t.real : null);
+        if (realVal != null) {
+          const vsPair = el('div', 'detail-pair');
+          const cls = realVal >= h.pnl.costUsd ? 'detail-v strong mint' : 'detail-v strong loss';
+          vsPair.append(el('span', 'detail-k', 'Really worth'), el('span', cls, usd(realVal)));
+          detail.append(vsPair);
+        }
+      }
+
+      if (t && t.proof && t.proof.status === 'ok' && (h.network || 'solana') === 'solana') {
+        const jupPair = el('div', 'detail-pair');
+        jupPair.append(el('span', 'detail-k', 'Checked with Jupiter'), el('span', 'detail-v', usd(t.proof.jupiterUsd)));
+        detail.append(jupPair);
+      }
+
+      row.addEventListener('click', () => {
+        const open = !detail.hidden;
+        detail.hidden = open;
+        row.setAttribute('aria-expanded', String(!open));
+        const tog = row.querySelector('.coin-toggle');
+        if (tog) tog.textContent = open ? '+' : '−';
+        if (open) state.expanded.delete(key);
+        else state.expanded.add(key);
+      });
+
+      item.append(detail);
+    }
+
+    list.append(item);
+  }
+}
+
+// ---- Mobile Swipe Deck Rendering ----
+function makeMobilePaceSwitch() {
+  const seg = el('div', 'seg m-seg');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Selling pace');
+  const opts = [
+    { pct: 20, label: 'Faster' },
+    { pct: 10, label: 'Balanced' },
+    { pct: 5, label: 'Safest' }
+  ];
+  for (const o of opts) {
+    const b = el('button', null, o.label);
+    b.type = 'button';
+    b.dataset.pct = String(o.pct);
+    b.setAttribute('aria-pressed', String(state.pct === o.pct));
+    b.addEventListener('click', () => setPace(o.pct));
+    seg.append(b);
+  }
+  return seg;
+}
+
+function makeMobileSortSwitch() {
+  const seg = el('div', 'seg m-sort');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Sort coins');
+  const opts = [
+    { sort: 'value', label: 'Biggest' },
+    { sort: 'trapped', label: 'Biggest loss' }
+  ];
+  for (const o of opts) {
+    const b = el('button', null, o.label);
+    b.type = 'button';
+    b.dataset.sort = o.sort;
+    b.setAttribute('aria-pressed', String(state.sort === o.sort));
+    b.addEventListener('click', () => setSort(o.sort));
+    seg.append(b);
+  }
+  return seg;
+}
+
+function scrollToCard(index) {
+  const deck = $('deck');
+  const cards = deck.querySelectorAll('.deck-card');
+  const target = cards[index];
+  if (!target) return;
+  deck.scrollTo({
+    left: Math.max(0, target.offsetLeft - 16),
+    behavior: reducedMotion() ? 'auto' : 'smooth'
+  });
+}
+
+function updateActiveDot(index) {
+  state.activeCard = index;
+  const dots = $('deck-dots').querySelectorAll('.deck-dot');
+  dots.forEach((d, i) => d.setAttribute('aria-selected', String(i === index)));
+}
+
+function animateMobileCard(cardEl, stats, runId) {
+  const kind = cardEl.dataset.cardKind;
+  if (kind === 'summary') {
+    const sNode = cardEl.querySelector('[data-m="shown"]');
+    const rNode = cardEl.querySelector('[data-m="real"]');
+    const lNode = cardEl.querySelector('[data-m="loss"]');
+    const pNode = cardEl.querySelector('[data-m="pct"]');
+    const bar = cardEl.querySelector('.worth-bar');
+    const keepEl = cardEl.querySelector('.worth-keep');
+    const lossEl = cardEl.querySelector('.worth-loss');
+    countUp(sNode, 0, stats.shown, 760, usd, 0, runId);
+    countUp(rNode, 0, stats.real, 900, usd, 180, runId);
+    countUp(lNode, 0, stats.loss, 820, lossUsd, 360, runId);
+    countUp(pNode, 0, stats.lossPct, 820, lossPctFmt, 360, runId);
+    setWorthBar(bar, keepEl, lossEl, stats, true, runId);
+  } else if (kind === 'chunks') {
+    const dNode = cardEl.querySelector('[data-m="days"]');
+    const kNode = cardEl.querySelector('[data-m="keep"]');
+    const bars = cardEl.querySelector('.chunk-bars');
+    if (stats.hasPlan && stats.maxDays > 0) {
+      const target = Math.min(stats.maxDays, 90);
+      countUp(dNode, 0, target, 820, (v) => {
+        const r = Math.max(1, Math.round(v));
+        if (stats.maxDays > 90 && r >= 90) return '90+ days';
+        return r === 1 ? '1 day' : r + ' days';
+      }, 0, runId);
+    }
+    countUp(kNode, 0, stats.keep, 900, usd, 120, runId);
+    triggerChunkBars(bars);
+  } else if (kind === 'coin') {
+    const shown = Number(cardEl.dataset.shown);
+    const real = cardEl.dataset.real !== '' ? Number(cardEl.dataset.real) : null;
+    const loss = cardEl.dataset.loss !== '' ? Number(cardEl.dataset.loss) : null;
+    const sNode = cardEl.querySelector('[data-m="c-shown"]');
+    const rNode = cardEl.querySelector('[data-m="c-real"]');
+    const lNode = cardEl.querySelector('[data-m="c-loss"]');
+    if (sNode && Number.isFinite(shown)) countUp(sNode, 0, shown, 720, usd, 0, runId);
+    if (rNode && real != null && Number.isFinite(real)) countUp(rNode, 0, real, 860, usd, 140, runId);
+    if (lNode && loss != null && Number.isFinite(loss)) countUp(lNode, 0, loss, 760, lossPctFmt, 260, runId);
+  }
+}
+
+function renderMobileDeck(stats, fresh) {
+  const deck = $('deck');
+  const dots = $('deck-dots');
+  const prevScroll = fresh ? 0 : deck.scrollLeft;
+  deck.replaceChildren();
+  dots.replaceChildren();
+
+  const top5 = sortedHoldings().slice(0, 5);
+  const cards = [];
+
+  // Card 1: Three numbers + bar
+  const c1 = el('article', 'deck-card');
+  c1.dataset.cardIndex = '0';
+  c1.dataset.cardKind = 'summary';
+
+  const c1Meta = el('div', 'card-meta');
+  if (state.recordedAt) {
+    c1Meta.append(el('span', 'pill', savedLabel(state.recordedAt)));
+    const rbtn = el('button', 'btn-ghost', 'Refresh');
+    rbtn.type = 'button';
+    rbtn.dataset.refresh = '1';
+    rbtn.addEventListener('click', () => triggerRefresh(rbtn));
+    c1Meta.append(rbtn);
+  } else {
+    const a = el('span', 'meta-addr', shortAddr(state.address));
+    a.title = state.address;
+    c1Meta.append(a);
+    if (!stats.allSettled && stats.want > 0) {
+      c1Meta.append(el('span', 'meta-status', stats.settled + ' / ' + stats.want));
+    }
+  }
+  c1.append(c1Meta);
+
+  const stack = el('div', 'm-stack');
+  const g1 = el('div');
+  g1.append(el('div', 'm-stat-label', 'Wallet shows'));
+  const mShown = el('div', 'm-stat-val', usd(stats.shown));
+  mShown.dataset.m = 'shown';
+  g1.append(mShown);
+
+  const g2 = el('div');
+  g2.append(el('div', 'm-stat-label', 'Really worth'));
+  const mReal = el('div', 'm-stat-val huge', usd(stats.real));
+  mReal.dataset.m = 'real';
+  g2.append(mReal);
+
+  const g3 = el('div');
+  g3.append(el('div', 'm-stat-label', 'You lose'));
+  const lossRow = el('div', 'm-loss-row');
+  const mLoss = el('span', 'm-stat-val ' + (stats.hasLoss ? 'loss' : 'muted'), lossUsd(stats.loss));
+  mLoss.dataset.m = 'loss';
+  const mPct = el('span', 'm-loss-pct' + (stats.hasLoss ? '' : ' muted'), lossPctFmt(stats.lossPct));
+  mPct.dataset.m = 'pct';
+  lossRow.append(mLoss, mPct);
+  g3.append(lossRow);
+
+  stack.append(g1, g2, g3);
+  c1.append(stack);
+
+  const mBar = el('div', 'worth-bar');
+  mBar.setAttribute('role', 'img');
+  mBar.setAttribute('aria-label', 'Really worth versus loss');
+  const mKeep = el('div', 'worth-keep');
+  const mLossBar = el('div', 'worth-loss');
+  mBar.append(mKeep, mLossBar);
+  c1.append(mBar);
+  const c1Done = state.revealedCards.has(0) || reducedMotion();
+  setWorthBar(mBar, mKeep, mLossBar, stats, false, state.run);
+  if (!c1Done) {
+    mKeep.style.setProperty('--keep-w', '0%');
+    mLossBar.style.setProperty('--loss-w', '0%');
+  }
+  cards.push({ el: c1, label: 'Wallet worth' });
+
+  // Card 2: Sell in chunks
+  const c2 = el('article', 'deck-card');
+  c2.dataset.cardIndex = '1';
+  c2.dataset.cardKind = 'chunks';
+
+  const c2Head = el('div', 'm-card-head');
+  c2Head.append(el('h2', 'm-card-title', 'Sell in chunks'));
+  c2.append(c2Head, makeMobilePaceSwitch());
+
+  const mDays = el('div', 'm-chunks-days', daysText(stats.maxDays, stats.hasPlan, stats.isCashOnly));
+  mDays.dataset.m = 'days';
+  const mKeepWrap = el('div', 'm-chunks-keep');
+  mKeepWrap.append(el('span', 'keep-prefix', 'keep'));
+  const mKeepVal = el('span', 'keep-val', usd(stats.keep));
+  mKeepVal.dataset.m = 'keep';
+  mKeepWrap.append(mKeepVal);
+  const mExtra = el('div', 'm-chunks-extra' + (stats.extra >= 0.5 ? ' positive' : ''), '+' + usd(stats.extra) + ' vs selling today');
+  if (stats.stuck >= 1) mExtra.append(el('span', 'chunks-stuck', usd(stats.stuck) + ' stuck'));
+  const mChunkBars = el('div', 'chunk-bars');
+  mChunkBars.setAttribute('aria-hidden', 'true');
+  const c2Done = state.revealedCards.has(1) || reducedMotion();
+  buildChunkBars(mChunkBars, stats, c2Done);
+  c2.append(mDays, mKeepWrap, mExtra, mChunkBars);
+  cards.push({ el: c2, label: 'Sell in chunks' });
+
+  // Card 3: Top coins (max 5 compact rows)
+  const c3 = el('article', 'deck-card');
+  c3.dataset.cardIndex = '2';
+  c3.dataset.cardKind = 'top';
+
+  const c3Head = el('div', 'm-card-head');
+  c3Head.append(el('h2', 'm-card-title', 'Top coins'), makeMobileSortSwitch());
+  c3.append(c3Head);
+
+  const topList = el('div', 'm-top-list');
+  top5.forEach((h, idx) => {
+    const t = tokenFor(h);
+    const r = el('button', 'm-top-row');
+    r.type = 'button';
+    const id = el('span', 'coin-id');
+    id.append(makeLogo(h), el('span', 'coin-sym', h.symbol || h.name || 'Unknown'));
+    const ch = chainLabel(h);
+    if (ch) id.append(el('span', 'chain-tag', ch));
+    r.append(id);
+
+    if (h.kind === 'cash') {
+      r.append(el('span', 'm-top-real', usd(h.shown)), el('span', 'm-top-loss muted', '0%'));
+    } else if (!t && h.check) {
+      const sk = el('span', 'm-top-real');
+      sk.append(el('span', 'skel'));
+      r.append(sk, el('span', 'm-top-loss muted', '–'));
+    } else if (t && t.ok) {
+      const hasLoss = t.haircutPct >= 0.05;
+      r.append(
+        el('span', 'm-top-real', usd(t.real)),
+        el('span', 'm-top-loss' + (hasLoss ? '' : ' muted'), lossPctFmt(t.haircutPct))
+      );
+    } else {
+      r.append(el('span', 'm-top-real muted', 'No data'), el('span', 'm-top-loss muted', '–'));
+    }
+
+    r.addEventListener('click', () => scrollToCard(3 + idx));
+    topList.append(r);
+  });
+  c3.append(topList);
+  cards.push({ el: c3, label: 'Top coins' });
+
+  // Cards 4..N: One card per top-5 coin
+  top5.forEach((h, idx) => {
+    const t = tokenFor(h);
+    const cardIdx = 3 + idx;
+    const cc = el('article', 'deck-card');
+    cc.dataset.cardIndex = String(cardIdx);
+    cc.dataset.cardKind = 'coin';
+
+    const shownVal = t && t.ok ? t.shown : h.shown;
+    const realVal = h.kind === 'cash' ? h.shown : (t && t.ok ? t.real : null);
+    const lossVal = h.kind === 'cash' ? 0 : (t && t.ok ? t.haircutPct : null);
+    cc.dataset.shown = String(shownVal);
+    cc.dataset.real = realVal != null ? String(realVal) : '';
+    cc.dataset.loss = lossVal != null ? String(lossVal) : '';
+
+    const head = el('div', 'm-coin-head');
+    head.append(makeLogo(h), el('span', 'm-coin-name', h.symbol || h.name || 'Unknown'));
+    const ch = chainLabel(h);
+    if (ch) head.append(el('span', 'chain-tag', ch));
+    cc.append(head);
+
+    const grid = el('div', 'm-coin-grid');
+
+    const cell = (label, valText, valCls, dataKey) => {
+      const box = el('div');
+      box.append(el('div', 'm-stat-label', label));
+      const v = el('div', 'm-coin-cell-val' + (valCls ? ' ' + valCls : ''), valText);
+      if (dataKey) v.dataset.m = dataKey;
+      box.append(v);
+      return box;
+    };
+
+    grid.append(cell('Wallet shows', usd(shownVal), '', 'c-shown'));
+    if (realVal != null) {
+      grid.append(cell('Really worth', usd(realVal), 'big', 'c-real'));
+    } else if (!t && h.check) {
+      const box = el('div');
+      box.append(el('div', 'm-stat-label', 'Really worth'));
+      const v = el('div', 'm-coin-cell-val');
+      v.append(el('span', 'skel'));
+      box.append(v);
+      grid.append(box);
+    } else {
+      grid.append(cell('Really worth', 'No data', 'muted', ''));
+    }
+
+    if (lossVal != null) {
+      grid.append(cell('You lose', lossPctFmt(lossVal), lossVal >= 0.05 ? 'loss' : 'muted', 'c-loss'));
+    } else {
+      grid.append(cell('You lose', '–', 'muted', ''));
+    }
+
+    grid.append(cell('Days', coinDaysFull(h, t), coinDaysFull(h, t) === '–' ? 'muted' : '', ''));
+    cc.append(grid);
+
+    const hasPnl = !!(h.pnl && h.pnl.costUsd > 0);
+    const hasJup = !!(t && t.proof && t.proof.status === 'ok' && (h.network || 'solana') === 'solana');
+    if (hasPnl || hasJup) {
+      const foot = el('div', 'm-coin-foot');
+      if (hasPnl) {
+        const pRow = el('div', 'm-coin-extra');
+        pRow.append(el('span', 'k', 'Paid'), el('span', 'v', usd(h.pnl.costUsd)));
+        foot.append(pRow);
+      }
+      if (hasJup) {
+        const jRow = el('div', 'm-coin-extra');
+        jRow.append(el('span', 'k', 'Checked with Jupiter'), el('span', 'v', usd(t.proof.jupiterUsd)));
+        foot.append(jRow);
+      }
+      cc.append(foot);
+    }
+
+    cards.push({ el: cc, label: h.symbol || h.name || 'Coin' });
+  });
+
+  cards.forEach((c, i) => {
+    deck.append(c.el);
+    const dot = el('button', 'deck-dot');
+    dot.type = 'button';
+    dot.setAttribute('role', 'tab');
+    dot.setAttribute('aria-label', c.label);
+    dot.setAttribute('aria-selected', String(i === (fresh ? 0 : state.activeCard)));
+    dot.addEventListener('click', () => scrollToCard(i));
+    dots.append(dot);
+  });
+
+  if (fresh) {
+    deck.scrollLeft = 0;
+    state.activeCard = 0;
+  } else {
+    deck.scrollLeft = prevScroll;
+  }
+}
+
+// ---- Observers ----
+function setupObservers(stats) {
+  clearObservers();
+  const runId = state.run;
+
+  // Desktop scroll reveal (>= 40% in view, capped for tall blocks)
+  const blocks = [
+    { el: $('block-summary'), key: 'summary' },
+    { el: $('block-chunks'), key: 'chunks' },
+    { el: $('block-coins'), key: 'coins' }
+  ];
+
+  for (const b of blocks) {
+    if (state.revealedDesktop.has(b.key) || reducedMotion()) {
+      b.el.classList.remove('will-reveal');
+      b.el.classList.add('revealed');
+      state.revealedDesktop.add(b.key);
+      continue;
+    }
+    b.el.classList.add('will-reveal');
+    b.el.classList.remove('revealed');
+  }
+
+  if (!isMobile() && !reducedMotion() && 'IntersectionObserver' in window) {
+    for (const b of blocks) {
+      if (state.revealedDesktop.has(b.key)) continue;
+      const h = b.el.offsetHeight || 200;
+      const thresh = Math.max(0.05, Math.min(0.4, (window.innerHeight * 0.4) / h));
+      const ob = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          ob.disconnect();
+          if (runId !== state.run || state.revealedDesktop.has(b.key)) return;
+          state.revealedDesktop.add(b.key);
+          b.el.classList.remove('will-reveal');
+          b.el.classList.add('revealed');
+          const curStats = computeStats();
+          if (b.key === 'summary') applySummaryDesktop(curStats, true, runId);
+          else if (b.key === 'chunks') applyChunksDesktop(curStats, true, runId);
+        }
+      }, { threshold: thresh });
+      ob.observe(b.el);
+      state.observers.push(ob);
+    }
+  } else if (!isMobile()) {
+    applySummaryDesktop(stats, false, runId);
+    applyChunksDesktop(stats, false, runId);
+  }
+
+  // Mobile deck card observer (>= 60% visible in deck)
+  const deck = $('deck');
+  if (isMobile() && deck && 'IntersectionObserver' in window) {
+    const ob = new IntersectionObserver((entries) => {
+      if (runId !== state.run) return;
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.6) continue;
+        const idx = Number(entry.target.dataset.cardIndex);
+        updateActiveDot(idx);
+        if (!state.revealedCards.has(idx)) {
+          state.revealedCards.add(idx);
+          if (!reducedMotion()) animateMobileCard(entry.target, computeStats(), runId);
+        }
+      }
+    }, { root: deck, threshold: [0.6] });
+    for (const card of deck.querySelectorAll('.deck-card')) ob.observe(card);
+    state.observers.push(ob);
+  }
+}
+
+// ---- Master Render ----
+function renderAll(fresh) {
+  if (!state.wallet) return;
+  const stats = computeStats();
+  renderMetaBar(stats);
+
+  const summaryRevealed = state.revealedDesktop.has('summary') || reducedMotion();
+  const chunksRevealed = state.revealedDesktop.has('chunks') || reducedMotion();
+
+  if (summaryRevealed) {
+    applySummaryDesktop(stats, false, state.run);
+  } else if (fresh) {
+    $('worth-keep').style.setProperty('--keep-w', '0%');
+    $('worth-loss').style.setProperty('--loss-w', '0%');
+  }
+  if (chunksRevealed) {
+    applyChunksDesktop(stats, false, state.run);
+  } else if (fresh) {
+    buildChunkBars($('chunk-bars'), stats, false);
+  }
+  renderCoinsDesktop();
+  renderMobileDeck(stats, fresh);
+
+  if (fresh) {
+    setupObservers(stats);
+  } else if (isMobile()) {
+    // Re-attach deck observer after DOM rebuild without resetting revealedCards
+    setupObservers(stats);
+  }
+}
+
+// ---- Controls ----
+function syncControls() {
+  for (const b of document.querySelectorAll('[data-pct]')) {
+    b.setAttribute('aria-pressed', String(+b.dataset.pct === state.pct));
+  }
+  for (const b of document.querySelectorAll('[data-sort]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.sort === state.sort));
+  }
+  for (const b of $('samples').querySelectorAll('button')) {
+    b.setAttribute('aria-current', b.dataset.sampleId && b.dataset.sampleId === state.sampleId ? 'true' : 'false');
+  }
+}
+
+function setPace(pct) {
+  if (state.pct === pct) return;
+  state.pct = pct;
+  syncControls();
+  if (!state.wallet) return;
+  const stats = computeStats();
+  applyChunksDesktop(stats, true, state.run);
+  renderCoinsDesktop();
+  renderMobileDeck(stats, false);
+  if (isMobile()) {
+    const c2 = $('deck').querySelector('[data-card-kind="chunks"]');
+    if (c2) {
+      buildChunkBars(c2.querySelector('.chunk-bars'), stats, false);
+      triggerChunkBars(c2.querySelector('.chunk-bars'));
+    }
+    setupObservers(stats);
+  }
+}
+
+function setSort(sort) {
+  if (state.sort === sort) return;
+  state.sort = sort;
+  syncControls();
+  if (!state.wallet) return;
+  const stats = computeStats();
+  renderCoinsDesktop();
+  renderMobileDeck(stats, false);
+  if (isMobile()) setupObservers(stats);
+}
+
+// ---- Errors ----
+function showError(msg, retryFn) {
+  const row = $('err-row');
+  const txt = $('err');
+  const btn = $('err-retry');
+  if (!msg) {
+    row.hidden = true;
+    txt.textContent = '';
+    btn.hidden = true;
+    btn.onclick = null;
+    return;
+  }
+  txt.textContent = msg;
+  if (retryFn) {
+    btn.hidden = false;
+    btn.onclick = retryFn;
+  } else {
+    btn.hidden = true;
+    btn.onclick = null;
+  }
+  row.hidden = false;
+}
+
+function mapError(err) {
+  if (!err) return { msg: 'CoinGecko is busy', retry: true };
+  if (err.status === 400) return { msg: 'Not a wallet address', retry: false };
+  if (err.code === 'EMPTY') return { msg: 'No coins found', retry: false };
+  return { msg: 'CoinGecko is busy', retry: true };
+}
+
+// ---- Data Loading ----
 async function api(url) {
-  const res = await fetch(url); let body = {};
-  try { body = await res.json(); } catch (e) { /* non-JSON error page */ }
-  if (!res.ok) { const e = new Error(body.error || 'Something went wrong.'); e.status = res.status; throw e; }
+  const res = await fetch(url);
+  let body = {};
+  try { body = await res.json(); } catch (e) { /* non-JSON */ }
+  if (!res.ok) {
+    const e = new Error(body.error || 'CoinGecko is busy');
+    e.status = res.status;
+    throw e;
+  }
   return body;
 }
+
 async function checkOne(h, run) {
+  const net = h.network || 'solana';
+  const url = '/api/token?mint=' + encodeURIComponent(h.mint) +
+    '&raw=' + encodeURIComponent(h.raw) +
+    '&decimals=' + encodeURIComponent(h.decimals) +
+    '&network=' + encodeURIComponent(net);
+
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const t = await api('/api/token?mint=' + h.mint + '&raw=' + h.raw + '&decimals=' + h.decimals);
-      if (run !== state.run) return; state.rows.set(h.mint, t); return renderAll();
+      const t = await api(url);
+      if (run !== state.run) return;
+      state.rows.set(rowKey(h), t);
+      return renderAll(false);
     } catch (e) {
       if (run !== state.run) return;
-      if (attempt < 2 && (e.status === 429 || e.status === 502 || !e.status)) { await new Promise((r) => setTimeout(r, 5000)); continue; }
-      state.rows.set(h.mint, { __error: e.message }); return renderAll();
+      if (attempt < 2 && (e.status === 429 || e.status === 502 || e.status === 503 || !e.status)) {
+        await new Promise((r) => setTimeout(r, 5000));
+        continue;
+      }
+      state.rows.set(rowKey(h), { __error: 'CoinGecko is busy' });
+      return renderAll(false);
     }
   }
 }
-function present(w, address) {
-  $('who').textContent = address + ' '; $('who').append(link('Solscan ↗', 'https://solscan.io/account/' + address));
-  const cr = $('credit'); cr.replaceChildren(document.createTextNode('Wallet read ' + clock(w.fetchedAt) + '. Data by '), link('CoinGecko API', 'https://www.coingecko.com/en/api'), document.createTextNode('.'));
-  show('result'); renderAll();
-  document.title = 'Real worth of ' + address.slice(0, 4) + '…' + address.slice(-4) + ' · Real Worth by Wispy';
+
+function present(w, address, recordedAt, sampleId) {
+  state.wallet = w;
+  state.address = address;
+  state.recordedAt = recordedAt || null;
+  state.sampleId = sampleId || null;
+  state.expanded = new Set();
+  state.revealedDesktop = new Set();
+  state.revealedCards = new Set();
+
+  $('result').hidden = false;
+  syncControls();
+  renderAll(true);
+  document.title = shortAddr(address) + ' · Real Worth by Wispy';
+
+  if (isMobile()) {
+    requestAnimationFrame(() => {
+      $('mobile-view').scrollIntoView({
+        behavior: reducedMotion() ? 'auto' : 'smooth',
+        block: 'start'
+      });
+    });
+  }
 }
-// A recorded sample opens at once (real answers saved earlier, labelled as such); "Run it live now" does the real look-up.
+
+function triggerRefresh(btn) {
+  if (!state.address) return;
+  for (const b of document.querySelectorAll('#refresh-btn, [data-refresh]')) {
+    b.disabled = true;
+    b.textContent = 'Refreshing...';
+  }
+  loadWallet(state.address, true);
+}
+
 async function loadSample(s, push = true) {
-  $('err').textContent = '';
+  showError('');
   let rec = null;
-  try { rec = await api('/samples/' + s.address + '.json'); } catch (e) { /* not recorded: fall back to a live look-up */ }
+  try { rec = await api('/samples/' + s.address + '.json'); } catch (e) { /* fall back to live */ }
   if (!rec || !rec.wallet) return loadWallet(s.address, push);
-  state.run++; state.wallet = rec.wallet; state.rows = new Map(Object.entries(rec.tokens || {}));
-  $('addr').value = s.address; present(rec.wallet, s.address);
-  const box = $('rec'); box.replaceChildren(document.createTextNode('Recorded sample from ' + clock(rec.recordedAt).replace(' UTC', '') + ' UTC on ' + new Date(rec.recordedAt).toISOString().slice(0, 10) + ': real answers saved earlier so it opens at once. Prices have moved since, and the Jupiter quotes are from that time. '));
-  const b = el('button', 'retry', 'Run it live now'); b.type = 'button'; b.addEventListener('click', () => { b.disabled = true; b.textContent = 'Reading live wallet…'; loadWallet(s.address); }); box.append(b); box.hidden = false;
-  if (push) history.pushState({ sample: s.id }, '', '?sample=' + s.id);
+  state.run++;
+  state.rows = new Map(Object.entries(rec.tokens || {}));
+  $('addr').value = s.address;
+  present(rec.wallet, s.address, rec.recordedAt, s.id);
+  if (push) history.pushState({ sample: s.id }, '', '?sample=' + encodeURIComponent(s.id));
 }
+
 async function loadWallet(address, push = true) {
-  address = address.trim(); $('err').textContent = '';
-  if (!ADDR.test(address)) { $('err').textContent = 'That does not look like a Solana wallet address. It is 32 to 44 letters and numbers.'; return; }
-  $('addr').value = address; $('btn').disabled = true; $('btn').textContent = 'Reading the wallet…';
+  address = address.trim();
+  showError('');
+  if (!ADDR.test(address)) {
+    showError('Not a wallet address');
+    return;
+  }
+  $('addr').value = address;
+  $('btn').disabled = true;
+  $('btn').textContent = 'Checking...';
   const run = ++state.run;
+
   try {
     const w = await api('/api/wallet?address=' + encodeURIComponent(address));
     if (run !== state.run) return;
-    $('rec').hidden = true;
-    if (w.empty || !w.holdings.length) throw new Error(w.empty ? 'That wallet holds no coins right now.' : 'None of the coins in that wallet have a CoinGecko price.');
-    state.wallet = w; state.rows = new Map();
-    present(w, address);
-    if (push) history.pushState({ address }, '', '?wallet=' + address);
-    // two at a time: the server paces CoinGecko itself, this keeps the table filling steadily
-    const queue = w.holdings.filter((h) => h.check); let i = 0;
-    await Promise.all([0, 1].map(async () => { while (i < queue.length) { const h = queue[i++]; await checkOne(h, run); } }));
+    if (w.empty || !w.holdings || !w.holdings.length) {
+      const err = new Error('No coins found');
+      err.code = 'EMPTY';
+      throw err;
+    }
+    state.rows = new Map();
+    present(w, address, null, null);
+    if (push) history.pushState({ address }, '', '?wallet=' + encodeURIComponent(address));
+
+    const queue = w.holdings.filter((h) => h.check);
+    let i = 0;
+    await Promise.all([0, 1].map(async () => {
+      while (i < queue.length) {
+        const h = queue[i++];
+        await checkOne(h, run);
+      }
+    }));
   } catch (e) {
     if (run !== state.run) return;
-    $('err').textContent = e.message; show('start');
-  } finally { if (run === state.run) { $('btn').disabled = false; $('btn').textContent = 'Show real worth'; } }
+    const mapped = mapError(e);
+    showError(mapped.msg, mapped.retry ? () => loadWallet(address, push) : null);
+    if (!state.wallet) $('result').hidden = true;
+    for (const b of document.querySelectorAll('#refresh-btn, [data-refresh]')) {
+      b.disabled = false;
+      b.textContent = 'Refresh';
+    }
+  } finally {
+    if (run === state.run) {
+      $('btn').disabled = false;
+      $('btn').textContent = 'Check';
+    }
+  }
 }
 
-function show(which) { $('start').hidden = which !== 'start'; $('result').hidden = which !== 'result'; if (which === 'start') document.title = 'Real Worth by Wispy'; }
+// ---- Events & Init ----
+for (const b of document.querySelectorAll('#desktop-view [data-pct]')) {
+  b.addEventListener('click', () => setPace(+b.dataset.pct));
+}
+for (const b of document.querySelectorAll('#desktop-view [data-sort]')) {
+  b.addEventListener('click', () => setSort(b.dataset.sort));
+}
+$('refresh-btn').addEventListener('click', () => triggerRefresh($('refresh-btn')));
 
-for (const b of document.querySelectorAll('[data-pct]')) b.addEventListener('click', () => { state.pct = +b.dataset.pct; for (const x of document.querySelectorAll('[data-pct]')) x.setAttribute('aria-pressed', String(x === b)); renderAll(); });
-for (const b of document.querySelectorAll('[data-sort]')) b.addEventListener('click', () => { state.sort = b.dataset.sort; for (const x of document.querySelectorAll('[data-sort]')) x.setAttribute('aria-pressed', String(x === b)); renderAll(); });
-$('form').addEventListener('submit', (e) => { e.preventDefault(); loadWallet($('addr').value); });
-$('back').addEventListener('click', () => { state.run++; history.pushState({}, '', location.pathname); show('start'); });
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  loadWallet($('addr').value);
+});
+
+let lastMobile = isMobile();
+window.addEventListener('resize', () => {
+  const nowMobile = isMobile();
+  if (nowMobile !== lastMobile) {
+    lastMobile = nowMobile;
+    if (state.wallet) setupObservers(computeStats());
+  }
+});
+
 function fromUrl() {
-  const q = new URLSearchParams(location.search); const a = q.get('wallet'); const id = q.get('sample');
+  const q = new URLSearchParams(location.search);
+  const a = q.get('wallet');
+  const id = q.get('sample');
   const s = id && SAMPLES.find((x) => x.id === id);
-  if (a) loadWallet(a, false); else if (s) loadSample(s, false); else { state.run++; show('start'); }
+  if (a) loadWallet(a, false);
+  else if (s) loadSample(s, false);
+  else {
+    state.run++;
+    state.wallet = null;
+    state.sampleId = null;
+    $('result').hidden = true;
+    document.title = 'Real Worth by Wispy';
+    syncControls();
+  }
 }
+
 window.addEventListener('popstate', fromUrl);
+
 (async () => {
   try { SAMPLES = await api('/samples/index.json'); } catch (e) { SAMPLES = []; }
-  for (const s of SAMPLES) { const b = el('button'); b.type = 'button'; b.append(document.createTextNode(s.label), el('small', null, s.note)); b.addEventListener('click', () => loadSample(s)); $('samples').append(b); }
+  for (const s of SAMPLES) {
+    const b = el('button', null, s.label);
+    b.type = 'button';
+    b.dataset.sampleId = s.id;
+    b.addEventListener('click', () => loadSample(s));
+    $('samples').append(b);
+  }
   if (location.search) fromUrl();
 })();

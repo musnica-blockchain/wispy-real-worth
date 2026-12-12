@@ -106,25 +106,26 @@ JUPITER_QUOTE_URL=                                   # optional, default https:/
 
 CoinGecko on-chain data is the core of every number in the table: price, depth, fee, volume. The client is `lib/gecko.js` (key header, spacing for the free tier, 429 backoff, 60 s cache); calls are in `lib/collect.js` and `lib/handlers.js`.
 
-| Endpoint (network `solana`) | Used for |
+| Endpoint (main network `solana`; also EVM: `eth`, `base`, `arbitrum`, `bsc`, `polygon_pos`, `optimism`, `avax`) | Used for |
 | --- | --- |
-| `tokens/multi/{addresses}` | one call per 30 coins held: price, name, logo, decimals, total reserve and 24 h volume. This is the first screen of the table and ranks the holdings |
-| `tokens/{address}/pools` | the coin's top 20 pools: reserve in USD, DEX (= pool type), both prices (including the native SOL price for pump.fun curve pools), 24 h volume |
-| `pools/{pool}/trades` | the last 300 trades of the biggest pool and of concentrated-liquidity pools in the top 3: the empirical impact curve for CLMM / DLMM pools, and the fee read from consecutive buy/sell pairs. `is_anomalous` trades are left out |
-| `tokens/{address}` | the price, when it was not just read by the wallet look-up (reused for 2 minutes otherwise) |
+| `networks/solana/tokens/multi/{addresses}` | Solana wallets: one call per 30 coins held for price, name, logo, decimals, total reserve and 24 h volume. This is the first screen of the table and ranks the holdings |
+| `wallets/{address}/balances?networks=eth,base,arbitrum,bsc,polygon_pos,optimism,avax` (Analyst plan) | EVM wallets: one call across the 7 supported EVM networks for token balances, USD prices, values and reserves; native coins map to their wrapped token for pool lookups |
+| `networks/{network}/tokens/{address}/pools` | the coin's top 20 pools: reserve in USD, DEX (= pool type), both prices (including the native SOL price for pump.fun curve pools), 24 h volume |
+| `networks/{network}/pools/{pool}/trades` | the last 300 trades of the biggest pool and of concentrated-liquidity pools in the top 3: the empirical impact curve for CLMM / DLMM pools, and the fee read from consecutive buy/sell pairs. `is_anomalous` trades are left out |
+| `networks/{network}/tokens/{address}` | the price, when it was not just read by the wallet look-up (reused for 2 minutes otherwise) |
 
-Per coin that is about 3 requests (pools, 1 to 3 trade lists); a wallet look-up adds 1 per 30 coins. Everything is cached for 60 seconds, identical requests share one run, and one visitor is limited per minute so the quota lasts. "Data by CoinGecko API" is on the page, in the proof panel footer and in the footer.
+Per coin that is about 3 requests (pools, 1 to 3 trade lists); a Solana wallet look-up adds 1 per 30 coins, and an EVM wallet look-up is 1 balances call. Everything is cached for 60 seconds, identical requests share one run, and one visitor is limited per minute so the quota lasts. "Data by CoinGecko API" is on the page, in the proof panel footer and in the footer.
 
-Jupiter is only the auditor. No figure in the table, the totals or the exit plan comes from Jupiter; it is shown next to ours so a reader can judge the estimate.
+Jupiter is only the auditor (Solana only; EVM coins return `proof: { status: "none" }`). No figure in the table, the totals or the exit plan comes from Jupiter; it is shown next to ours so a reader can judge the estimate.
 
-Also used, added on 11 Dec:
+Also used:
 
 | Endpoint | Used for |
 | --- | --- |
-| `pools/{pool}/ohlcv/day` | the daily volume of the last 7 full days for the biggest pool on the public tier, up to 3 pools with a key: the days-to-exit plan rests on this average instead of one day (tested live on the public tier) |
-| `wallets/{address}/pnl?networks=solana` (Analyst plan and up) | "Bought for about $X, shown $Y, real worth $Z" on each coin. Written to CoinGecko's documented response; **the paid plan was not available when this was built, so it is covered by tests against that documented shape, not by a live call.** It is off for the public tier and for plans without it, and by default it only runs for the public sample wallets (`PNL_WALLETS`, a trading history is more personal than a balance) |
+| `networks/{network}/pools/{pool}/ohlcv/day` | the daily volume of the last 7 full days for the biggest pool on the public tier, up to 3 pools with a key: the days-to-exit plan rests on this average instead of one day |
+| `wallets/{address}/pnl?networks=...` (Analyst plan and up) | "Bought for about $X, shown $Y, real worth $Z" on each coin (`networks=solana` for Solana wallets; `networks=eth,base,arbitrum,bsc,polygon_pos,optimism,avax` for EVM wallets). Off for the public tier and for plans without it, and by default it only runs for the public sample wallets (`PNL_WALLETS`, a trading history is more personal than a balance) |
 
-Not used, honestly: the wallet balances and trades-by-wallet endpoints (balances come from the Solana RPC, which is exact and free) and liquidity events (a "pool now vs. peak" view is the obvious next step).
+Not used, honestly: the trades-by-wallet and liquidity-events endpoints (a "pool now vs. peak" view is the obvious next step); Solana balances still come from Solana JSON-RPC, which is exact and free.
 
 ## How Solana is used
 
@@ -160,6 +161,7 @@ npm test
 * `test/accuracy.test.js`: the 135 saved real sales: median under 2% (measured 0.65%), p90 under 10%, worst under 35%, out-of-sample run under 2%.
 * `test/clients.test.js`, `test/handlers.test.js`: CoinGecko client (key header, spacing, cache, 429), Solana wallet reads (merge, native + wrapped SOL, NFTs, big numbers), Jupiter, and the two endpoints (bad input, caches, limits, outages, call order).
 * `test/extras.test.js`: 7-day volume and the exit plan, the SOL fee, the USDC peg, the SOL kept back, wallet PnL (mocked to CoinGecko's documented shape), sample wallets.
+* `test/evm.test.js`: EVM address detection, multi-chain wallet balances mapping, Analyst-key errors, native-to-wrapped resolution across all 7 EVM networks, network-scoped paths, major-quote/stablecoin rules, full ENS fixture analysis, EVM wallet PnL, and the ENS DAO sample.
 * `test/layout.test.js`: Playwright at 360, 390, 768, 1280 and 1920 px on the real recorded answers: no sideways scroll, nothing clipped, wording checked.
 * `scripts/smoke.js`: live, against the real APIs.
 

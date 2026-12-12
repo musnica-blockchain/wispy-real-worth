@@ -1,5 +1,5 @@
 'use strict';
-// Browser check (Playwright + the real recorded answers): no sideways scroll and nothing clipped from 360 px to 1920 px.
+// Browser check (Playwright + the real recorded answers): no page sideways scroll and nothing clipped from 360 px to 1920 px.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const demo = require('./demoServer');
@@ -7,69 +7,143 @@ let chromium = null;
 try { ({ chromium } = require('playwright-core')); } catch (e) { /* optional dev dependency */ }
 const skip = !chromium || !demo.has() || !demo.chromeExe() ? 'needs playwright-core, Chromium and recorded answers (npm install; node scripts/record.js)' : false;
 
-test('layout 360-1920: no horizontal overflow, cards fit, numbers visible', { skip }, async () => {
+test('layout 360-1920: no horizontal page overflow, blocks and swipe deck fit', { skip }, async () => {
   const d = await demo.start();
-  const browser = await chromium.launch({ executablePath: demo.chromeExe() });
+  const browser = await chromium.launch({ executablePath: demo.chromeExe(), chromiumSandbox: false });
   try {
     for (const w of [360, 390, 768, 1280, 1920]) {
       const page = await (await browser.newContext({ viewport: { width: w, height: 800 } })).newPage();
       for (const url of ['/', '/?wallet=' + d.address]) {
         await page.goto(d.url + url, { waitUntil: 'networkidle' });
-        if (url !== '/') await page.waitForFunction(() => document.querySelectorAll('.coin.pending').length === 0 && document.querySelector('.coin'), null, { timeout: 30000 });
+        if (url !== '/') {
+          await page.waitForFunction(() => document.querySelectorAll('.skel').length === 0 && !document.getElementById('result').hidden, null, { timeout: 30000 });
+        }
         const m = await page.evaluate(() => {
           const vw = document.documentElement.clientWidth;
-          const wide = [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > vw + 1 || r.left < -1); }).map((e) => e.tagName + '.' + e.className).slice(0, 5);
-          return { vw, sw: document.documentElement.scrollWidth, wide, cards: document.querySelectorAll('.coin').length, pending: document.querySelectorAll('.coin.pending').length };
+          const wide = [...document.querySelectorAll('body *')]
+            .filter((e) => !e.closest('.deck'))
+            .filter((e) => {
+              const r = e.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && (r.right > vw + 1 || r.left < -1);
+            })
+            .map((e) => e.tagName + '.' + e.className)
+            .slice(0, 5);
+          return {
+            vw,
+            sw: document.documentElement.scrollWidth,
+            wide,
+            rows: document.querySelectorAll('#coins-list .coin-item').length,
+            cards: document.querySelectorAll('#deck .deck-card').length,
+            pending: document.querySelectorAll('.skel').length
+          };
         });
         assert.ok(m.sw <= m.vw, `${w}px ${url}: scrollWidth ${m.sw} > ${m.vw}`);
         assert.deepEqual(m.wide, [], `${w}px ${url}: elements outside the viewport`);
-        if (url !== '/') { assert.ok(m.cards > 0 && m.pending === 0); }
+        if (url !== '/') {
+          assert.ok(m.rows > 0 && m.cards >= 4 && m.pending === 0);
+        }
       }
       await page.context().close();
     }
   } finally { await browser.close(); d.server.close(); }
 });
 
-test('the page shows the numbers and the required wording', { skip }, async () => {
+test('desktop shows numbers, pace and sort switches, coin drawer, and clean copy', { skip }, async () => {
   const d = await demo.start();
-  const browser = await chromium.launch({ executablePath: demo.chromeExe() });
+  const browser = await chromium.launch({ executablePath: demo.chromeExe(), chromiumSandbox: false });
   try {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
-    const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+
     await page.goto(d.url + '/?wallet=' + d.address, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => document.querySelectorAll('.coin.pending').length === 0 && document.querySelector('.coin'), null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelectorAll('.skel').length === 0 && !document.getElementById('result').hidden, null, { timeout: 30000 });
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(1400);
+
     const text = await page.locator('body').innerText();
-    assert.match(text, /Real worth if sold today/); assert.match(text, /Shown value/); assert.match(text, /Proof panel/); assert.match(text, /Data by CoinGecko API/); assert.match(text, /not advice/);
-    assert.doesNotMatch(text, /\byou should (sell|buy)\b|\bsafe to\b|\bdump\b/i);
-    await page.click('[data-pct="20"]');
-    assert.equal(await page.getAttribute('[data-pct="20"]', 'aria-pressed'), 'true');
-    await page.click('[data-sort="trapped"]');
+    assert.match(text, /What is your wallet really worth\?/);
+    assert.match(text, /Wallet shows/);
+    assert.match(text, /Really worth/);
+    assert.match(text, /You lose/);
+    assert.match(text, /Sell in chunks/);
+    assert.match(text, /Faster/);
+    assert.match(text, /Balanced/);
+    assert.match(text, /Safest/);
+    assert.match(text, /Data by CoinGecko/);
+    assert.doesNotMatch(text, /% of daily volume|% of volume/i);
+    assert.doesNotMatch(text, /!/);
+
+    await page.click('#desktop-view [data-pct="20"]');
+    assert.equal(await page.getAttribute('#desktop-view [data-pct="20"]', 'aria-pressed'), 'true');
+    await page.click('#desktop-view [data-sort="trapped"]');
+    assert.equal(await page.getAttribute('#desktop-view [data-sort="trapped"]', 'aria-pressed'), 'true');
+
+    // Expand a coin row with details (Paid / Checked with Jupiter)
+    const exp = page.locator('#coins-list button.coin-row.expandable').first();
+    await exp.click();
+    assert.equal(await exp.getAttribute('aria-expanded'), 'true');
+    const detailText = await page.locator('#coins-list .coin-detail:not([hidden])').first().innerText();
+    assert.match(detailText, /Paid|Checked with Jupiter/);
+
+    // Invalid address gives short direct error
+    await page.fill('#addr', 'not-a-wallet');
+    await page.click('#btn');
+    assert.equal(await page.locator('#err').innerText(), 'Not a wallet address');
+
     assert.equal(errors.length, 0, errors.join('; '));
   } finally { await browser.close(); d.server.close(); }
 });
 
-test('a sample button opens a recorded real answer at once, labelled as recorded, with a way to run it live', { skip }, async () => {
+test('phone swipe deck and recorded sample pill + refresh work cleanly', { skip }, async () => {
   const d = await demo.start();
-  const browser = await chromium.launch({ executablePath: demo.chromeExe() });
+  const browser = await chromium.launch({ executablePath: demo.chromeExe(), chromiumSandbox: false });
   try {
     const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
-    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-    const calls = []; page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.url()); });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const calls = [];
+    page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.url()); });
+
     await page.goto(d.url + '/', { waitUntil: 'networkidle' });
     const buttons = await page.locator('#samples button').count();
     assert.ok(buttons >= 2, 'at least two sample buttons');
+    assert.equal(await page.locator('#samples button small').count(), 0, 'sample buttons show only their label');
+
     await page.locator('#samples button').first().click();
-    await page.waitForSelector('.coin');
+    await page.waitForSelector('#deck .deck-card');
     assert.equal(calls.length, 0, 'no live api call for a recorded sample');
-    assert.equal(await page.locator('.coin.pending').count(), 0);
-    const text = await page.locator('body').innerText();
-    assert.match(text, /Recorded sample from/); assert.match(text, /Run it live now/); assert.match(text, /Real worth if sold today/);
+    assert.equal(await page.locator('.skel').count(), 0);
+
+    const text = await page.locator('#mobile-view').innerText();
+    assert.match(text, /Saved \d+ [A-Z][a-z]{2}/);
+    assert.match(text, /Refresh/);
+    assert.match(text, /Wallet shows/);
+    assert.match(text, /Really worth/);
     assert.match(page.url(), /\?sample=/);
-    const m = await page.evaluate(() => ({ vw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth }));
-    assert.ok(m.sw <= m.vw, 'no sideways scroll');
-    await page.locator('#rec button').click();
-    await page.waitForFunction(() => document.getElementById('rec').hidden);
-    assert.ok(calls.some((u) => u.includes('/api/wallet')), 'run it live calls the api');
+
+    const m = await page.evaluate(() => ({
+      vw: document.documentElement.clientWidth,
+      sw: document.documentElement.scrollWidth,
+      cards: document.querySelectorAll('#deck .deck-card').length,
+      dots: document.querySelectorAll('#deck-dots .deck-dot').length
+    }));
+    assert.ok(m.sw <= m.vw, 'no sideways page scroll');
+    assert.equal(m.cards, m.dots, 'one dot per card');
+    assert.ok(m.cards >= 4, 'at least 4 cards in deck');
+
+    // Click dot 2 and check deck scrolls
+    await page.locator('#deck-dots .deck-dot').nth(1).click();
+    await page.waitForTimeout(450);
+    const scrollLeft = await page.evaluate(() => document.getElementById('deck').scrollLeft);
+    assert.ok(scrollLeft > 200, 'clicking dot scrolls swipe deck');
+
+    // Refresh button triggers live API call
+    await page.locator('#deck [data-refresh]').click();
+    await page.waitForFunction(() => !document.querySelector('#deck [data-refresh]'));
+    assert.ok(calls.some((u) => u.includes('/api/wallet')), 'refresh calls the live api');
+    assert.ok(calls.some((u) => u.includes('/api/token') && u.includes('network=solana')), 'token api passes network param');
     assert.equal(errors.length, 0, errors.join('; '));
   } finally { await browser.close(); d.server.close(); }
 });
