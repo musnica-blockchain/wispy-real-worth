@@ -235,8 +235,17 @@ function sortedHoldings() {
 
 // ---- Logo helper ----
 function makeLogo(h) {
-  const letter = (h.symbol || h.name || '?').trim().slice(0, 1);
-  const fallback = () => el('span', 'coin-ph', letter);
+  const text = (h.symbol || h.name || '?').trim();
+  const letter = /^\d+$/.test(text) ? text.slice(0, 2) : text.slice(0, 1).toUpperCase();
+  // no logo anywhere (new or junk coins): a coloured circle, the colour comes from the coin so it stays the same every time
+  const fallback = () => {
+    const ph = el('span', 'coin-ph', letter);
+    let hue = 0;
+    for (const ch of text + (h.mint || '')) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
+    ph.style.setProperty('--ph-bg', 'hsl(' + hue + ' 42% 24%)');
+    ph.style.setProperty('--ph-fg', 'hsl(' + hue + ' 75% 80%)');
+    return ph;
+  };
   if (h.image && /^https:\/\//.test(h.image)) {
     const img = el('img', 'coin-logo');
     img.src = h.image;
@@ -615,7 +624,7 @@ function renderMobileDeck(stats, fresh) {
   g2.append(mReal);
 
   const g3 = el('div');
-  g3.append(el('div', 'm-stat-label', 'You lose'));
+  g3.append(el('div', 'm-stat-label', 'You lose now'));
   const lossRow = el('div', 'm-loss-row');
   const mLoss = el('span', 'm-stat-val ' + (stats.hasLoss ? 'loss' : 'muted'), lossUsd(stats.loss));
   mLoss.dataset.m = 'loss';
@@ -688,7 +697,7 @@ function renderMobileDeck(stats, fresh) {
       r.append(el('span', 'm-top-real muted', 'No data'), el('span', 'm-top-loss muted', '–'));
     }
 
-    r.addEventListener('click', () => scrollToCard(3 + idx));
+    r.addEventListener('click', () => openCoin(h));
     topList.append(r);
   });
   c3.append(topList);
@@ -741,9 +750,9 @@ function renderMobileDeck(stats, fresh) {
     }
 
     if (lossVal != null) {
-      grid.append(cell('You lose', lossPctFmt(lossVal), lossVal >= 0.05 ? 'loss' : 'muted', 'c-loss'));
+      grid.append(cell('You lose now', lossPctFmt(lossVal), lossVal >= 0.05 ? 'loss' : 'muted', 'c-loss'));
     } else {
-      grid.append(cell('You lose', '–', 'muted', ''));
+      grid.append(cell('You lose now', '–', 'muted', ''));
     }
 
     grid.append(cell('Days', coinDaysFull(h, t), coinDaysFull(h, t) === '–' ? 'muted' : '', ''));
@@ -1122,6 +1131,7 @@ function fromUrl() {
   else if (s) loadSample(s, false);
   else {
     state.run++;
+    closeCoin();
     state.wallet = null;
     state.sampleId = null;
     $('result').hidden = true;
@@ -1131,6 +1141,16 @@ function fromUrl() {
 }
 
 window.addEventListener('popstate', fromUrl);
+
+// Tapping the logo goes back to the start page.
+$('home-link').addEventListener('click', (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  if (location.search) history.pushState(null, '', location.pathname);
+  $('addr').value = '';
+  fromUrl();
+  window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+});
 
 (async () => {
   try { SAMPLES = await api('/samples/index.json'); } catch (e) { SAMPLES = []; }

@@ -13,9 +13,11 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <img src="wisp.svg" alt="" width="24" height="24">
-    <span class="brand">Real Worth</span>
-    <span class="by">by Wispy</span>
+    <a class="home" id="home-link" href="/" aria-label="Real Worth, home">
+      <img src="wisp.svg" alt="" width="24" height="24">
+      <span class="brand">Real Worth</span>
+      <span class="by">by Wispy</span>
+    </a>
   </header>
 
   <main>
@@ -55,7 +57,6 @@
         </div>
         <div class="yours-grid" id="yours-grid"></div>
       </div>
-      <div class="strip" id="strip" aria-label="Recorded results"><div class="strip-track" id="strip-track"></div></div>
       <div class="built" aria-label="Built with">
         <span class="built-lab">Built with</span>
         <span>CoinGecko API</span><span>Solana</span><span>Jupiter</span><span>KyberSwap</span><span>Ethereum</span><span>15 more EVM chains</span>
@@ -82,7 +83,7 @@
               <div class="stat-value" id="val-real">$0</div>
             </div>
             <div class="stat stat-loss" data-stagger="2">
-              <div class="stat-label">You lose</div>
+              <div class="stat-label">You lose now</div>
               <div class="stat-loss-nums">
                 <span class="stat-value" id="val-loss">$0</span>
                 <span class="stat-pct" id="val-pct">0%</span>
@@ -114,7 +115,7 @@
             <span>Coin</span>
             <span class="num">Wallet shows</span>
             <span class="num">Really worth</span>
-            <span class="num">You lose</span>
+            <span class="num">Lose now</span>
             <span class="num">Days</span>
             <span></span>
           </div>

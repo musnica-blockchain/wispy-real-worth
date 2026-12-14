@@ -76,7 +76,13 @@ button {
   padding: 0 28px 64px;
 }
 
+/* No scrollbars anywhere (the page and panels still scroll with wheel, touch and keys) */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
 /* Header */
+a.home { display: flex; align-items: baseline; gap: 10px; color: inherit; text-decoration: none; }
+a.home:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 4px; border-radius: 4px; }
 header.top {
   display: flex;
   align-items: baseline;
@@ -598,9 +604,9 @@ button.coin-row[aria-expanded="true"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface);
+  background: var(--ph-bg, var(--surface));
   border: 1px solid var(--line);
-  color: var(--muted);
+  color: var(--ph-fg, var(--muted));
   font: 500 12px/1 var(--mono);
 }
 
@@ -1321,22 +1327,9 @@ form.go .btn-connect:hover { border-color: var(--muted); }
 .yours-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .yours-head h2 { font: 400 22px/1.2 var(--serif); margin: 0; }
 .yours-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; }
-.strip { overflow: hidden; margin: 0 -24px; padding: 2px 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-.strip-track { display: flex; width: max-content; animation: strip-move 70s linear infinite; }
-.strip-half { display: flex; gap: 10px; padding-right: 10px; }
-.strip-item { flex: none; width: 240px; }
-.strip:hover .strip-track, .strip.hold .strip-track, .strip:focus-within .strip-track { animation-play-state: paused; }
-@keyframes strip-move { to { transform: translateX(-50%); } }
 .built { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 26px; color: var(--muted); font: 400 17px/1.2 var(--serif); }
 .built-lab { font: 400 13px/1.2 var(--sans); }
-@media (max-width: 639px) { .strip { margin: 0 -16px; } .landing { margin-top: 32px; gap: 32px; } }
-@media (prefers-reduced-motion: reduce) {
-  .strip { -webkit-mask-image: none; mask-image: none; margin: 0; }
-  .strip-track { animation: none; width: auto; }
-  .strip-half { flex-wrap: wrap; }
-  .strip-half[aria-hidden="true"] { display: none; }
-  .strip-item { flex: 1 1 220px; width: auto; }
-}
+@media (max-width: 639px) { .landing { margin-top: 32px; gap: 32px; } }
 
 /* ---- Sell in chunks panel ---- */
 .cp { display: flex; flex-direction: column; gap: 22px; margin-top: 20px; text-align: center; }

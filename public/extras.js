@@ -54,16 +54,6 @@ async function initLanding(samples) {
     try { RECS[s.address] = await api('/samples/' + s.address + '.json'); } catch (e) { /* tile shows No data */ }
   }));
   for (const s of samples) $('samples').append(sampleTile(s, 'tile', false));
-  const track = $('strip-track');
-  for (let k = 0; k < 2; k++) {
-    const half = el('div', 'strip-half');
-    if (k) half.setAttribute('aria-hidden', 'true');
-    for (const s of samples) half.append(sampleTile(s, 'strip-item', k === 1));
-    track.append(half);
-  }
-  const strip = $('strip');
-  strip.addEventListener('touchstart', () => strip.classList.add('hold'), { passive: true });
-  strip.addEventListener('touchend', () => setTimeout(() => strip.classList.remove('hold'), 1800), { passive: true });
   renderYours();
   syncControls();
 }

@@ -14,7 +14,7 @@ const pool = (over = {}) => ({ address: 'pool' + (++n), dex: 'pumpswap', base: T
 test('plan has the seven rates and bigger bags lose more at faster rates', () => {
   const a = analyse({ addr: TOKEN, amount: 60000, price: 1, pools: [pool()], trades: {}, fees: null });
   assert.equal(a.ok, true);
-  assert.deepEqual(Object.keys(a.plan).sort((x, y) => x - y), ['1', '2', '5', '10', '20', '35', '50']);
+  assert.deepEqual(Object.keys(a.plan).sort((x, y) => x - y), ['0.5', '1', '1.5', '2', '3', '4', '5', '7', '10', '14', '20', '28', '35', '50', '75', '100']);
   const p = a.plan;
   assert.ok(p[5].chunkedRealUsd > p[50].chunkedRealUsd + 100, p[5].chunkedRealUsd + ' vs ' + p[50].chunkedRealUsd); // slower = less impact
   assert.ok(p[1].chunkedRealUsd > p[5].chunkedRealUsd && p[1].days > p[50].days);
@@ -49,10 +49,12 @@ test('history: coin ids via market_chart, caches, thins to points, bad input ref
   const prices = Array.from({ length: 200 }, (_, i) => [1700000000000 + i * 3600000, 100 + i]);
   const v3 = { enabled: true, get: async (p) => { calls++; urls.push(p); return { prices, total_volumes: prices.map((x) => [x[0], 5]) }; } };
   const { history } = makeHistory({ gt: null, v3 });
-  const r = await history('manual', 'bitcoin', '1h', 60);
+  const r = await history('manual', 'bitcoin', '1w', 60);
   assert.equal(r.ok, true); assert.equal(r.source, 'coingecko'); assert.ok(r.points.length <= 60 && r.points[0].t < r.points[1].t && r.points[0].v === 5);
-  await history('manual', 'bitcoin', '1h', 60); assert.equal(calls, 1);
-  await history('manual', 'bitcoin', '1w', 60); assert.ok(urls[1].includes('days=max'));
+  assert.ok(urls[0].includes('days=7'));
+  await history('manual', 'bitcoin', '1w', 60); assert.equal(calls, 1);
+  await history('manual', 'bitcoin', 'max', 60); assert.ok(urls[1].includes('days=max'));
+  await history('manual', 'bitcoin', '1y', 60); assert.ok(urls[2].includes('days=365'));
   assert.equal((await history('manual', 'bitcoin', '9x')).ok, false);
   assert.equal((await history('manual', '../x', '1d')).ok, false);
 });
@@ -62,4 +64,15 @@ test('history: onchain tokens use the deepest pool ohlcv', async () => {
   const { history } = makeHistory({ gt, v3: null });
   const r = await history('eth', '0xabc', '1d', 10);
   assert.equal(r.ok, true); assert.equal(r.source, 'geckoterminal'); assert.deepEqual(r.points.map((p) => p.c), [1.2, 1.5]);
+});
+
+test('history: asks for the price of the side our token is on (quote token of the pool gets token=quote)', async () => {
+  const urls = [];
+  const gt = { get: async (p) => { urls.push(p); return p.includes('/pools?page') ? { data: [{ attributes: { address: 'POOL1' }, relationships: { base_token: { data: { id: 'eth_0xweth' } }, quote_token: { data: { id: 'eth_0xabc' } } } }] } : { data: { attributes: { ohlcv_list: [[1700000000, 1, 1, 1, 1, 1], [1700000100, 1, 1, 1, 1, 1]] } } }; } };
+  const { history } = makeHistory({ gt, v3: null });
+  assert.equal((await history('eth', '0xabc', '1w', 10)).ok, true);
+  assert.ok(urls[1].includes('token=quote') && urls[1].includes('currency=usd'), urls[1]);
+  const { history: h2 } = makeHistory({ gt: { get: async (p) => { urls.push(p); return p.includes('/pools?page') ? { data: [{ attributes: { address: 'P2' }, relationships: { base_token: { data: { id: 'eth_0xabc' } }, quote_token: { data: { id: 'eth_0xweth' } } } }] } : { data: { attributes: { ohlcv_list: [[1, 1, 1, 1, 1, 1], [2, 1, 1, 1, 1, 1]] } } }; } }, v3: null });
+  await h2('eth', '0xabc', '1w', 10);
+  assert.ok(urls[urls.length - 1].includes('token=base'));
 });

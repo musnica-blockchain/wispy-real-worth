@@ -1,7 +1,7 @@
 'use strict';
 // Coin page: one overlay, fetched lazily when a coin is opened. Plain script, shares globals with app.js.
-const CH_TABS = [['1H', '1h', 60], ['4H', '4h', 60], ['1D', '1d', 90], ['1W', '1w', 52], ['Max', '1w', 500]];
-const coinPg = { h: null, tf: 2, hist: null, histFor: '', sig: '', root: null, last: null };
+const CH_TABS = [['1D', '1d', 96], ['1W', '1w', 84], ['1M', '1m', 120], ['1Y', '1y', 120], ['Max', 'max', 160]];
+const coinPg = { h: null, tf: 1, hist: null, histFor: '', sig: '', root: null, last: null };
 
 function amtText(n) {
   if (!(n > 0)) return '0';
@@ -114,11 +114,11 @@ function renderCoin() {
     nums.append(numBox('Can sell now', usd(real), '', 'real'));
     const lose = Math.max(0, shown - real);
     const pct = shown > 0 ? (100 * lose) / shown : 0;
-    nums.append(numBox('You lose', lose >= 0.005 ? '−' + usd(lose) : '$0', lose >= 0.005 ? lossPctFmt(pct) : '', lose >= 0.005 ? 'loss' : 'muted'));
+    nums.append(numBox('You lose now', lose >= 0.005 ? '−' + usd(lose) : '$0', lose >= 0.005 ? lossPctFmt(pct) : '', lose >= 0.005 ? 'loss' : 'muted'));
   } else if (!t && h.check) {
-    nums.append(numBox('Can sell now', 'Checking', '', 'muted'), numBox('You lose', '–', '', 'muted'));
+    nums.append(numBox('Can sell now', 'Checking', '', 'muted'), numBox('You lose now', '–', '', 'muted'));
   } else {
-    nums.append(numBox('Can sell now', 'No data', '', 'muted'), numBox('You lose', '–', '', 'muted'));
+    nums.append(numBox('Can sell now', 'No data', '', 'muted'), numBox('You lose now', '–', '', 'muted'));
   }
   card.append(nums);
 
@@ -183,26 +183,27 @@ function renderCoin() {
   // this coin in chunks
   const plan = ok && t.plan ? t.plan : null;
   if (plan && !cash) {
-    const keys = CP_RATES.filter((k) => plan[k]);
+    const keys = cpKeys(plan);
+    // same option as the wallet-level controls: the plan rate the selection landed on, else the nearest one this coin has
+    const want = cp.sel && cp.sel.rate != null ? +cp.sel.rate : null;
     let k = null;
-    const wsh = state.wallet ? computeStats().shown : 0;
-    if (cp.by === 'loss' && cp.maxUsd != null && wsh > 0) {
-      const lim = cp.maxUsd * (shown / wsh);
-      k = keys.slice().reverse().find((x) => plan[x].lossUsd <= lim + 1e-9) || null;
-    } else k = keys.includes(cp.rate) ? cp.rate : keys[Math.floor(keys.length / 2)] || null;
+    if (want != null && keys.length) k = keys.reduce((x, y) => (Math.abs(+y - want) < Math.abs(+x - want) ? y : x));
+    else if (want == null && cp.sel) k = null; // wallet selection is "sell everything now": no chunk plan to show
+    else k = keys.includes(cp.rate) ? cp.rate : keys[Math.floor(keys.length / 2)] || null;
     card.append(el('h3', 'cp-h', 'Sell in chunks'));
     const ch2 = el('div', 'cp-nums');
     if (k) {
       const p = plan[k];
-      ch2.append(numBox('Time', cpDaysWord(p.days), ''), numBox('You keep', usd(p.chunkedRealUsd), '', 'real'), numBox('You lose', p.lossUsd >= 0.005 ? '−' + usd(p.lossUsd) : '$0', '', p.lossUsd >= 0.005 ? 'loss' : 'muted'));
+      ch2.append(numBox('Days to sell', cpDaysWord(p.days), ''), numBox('You keep in ' + cpDaysWord(p.days), usd(p.chunkedRealUsd), '', 'real'), numBox('You lose in ' + cpDaysWord(p.days), p.lossUsd >= 0.005 ? '−' + usd(p.lossUsd) : '$0', '', p.lossUsd >= 0.005 ? 'loss' : 'muted'));
     } else {
-      ch2.append(numBox('Time', 'No data', '', 'muted'));
+      ch2.append(numBox('Days to sell', want == null && cp.sel ? 'Today' : 'No data', '', 'muted'));
     }
     card.append(ch2);
   }
 
   root.replaceChildren(card);
   drawChart();
+  queueFit();
 }
 
 function drawChart() {
@@ -213,6 +214,8 @@ function drawChart() {
   box.replaceChildren();
   if (pts == null) { box.append(el('div', 'cp-chart-msg', 'Loading')); return; }
   if (!pts.length) { box.append(el('div', 'cp-chart-msg', 'No data')); return; }
+  const lastPx = pts[pts.length - 1].c;
+  if (h.price > 0 && lastPx > 0 && (lastPx / h.price > 2 || lastPx / h.price < 0.5)) { box.append(el('div', 'cp-chart-msg', 'No data')); return; }
   const W = 600; const H = 190; const P = 6;
   const vals = pts.map((p) => p.c * h.amount);
   const lo = Math.min(...vals); const hi = Math.max(...vals);
@@ -229,7 +232,7 @@ function drawChart() {
   const cur = mk('line', { x1: 0, x2: 0, y1: 0, y2: H, stroke: '#8D8898', 'stroke-width': '1', 'vector-effect': 'non-scaling-stroke', visibility: 'hidden' });
   svg.append(cur);
   const read = el('div', 'cp-read');
-  const fmtT = (s) => { const dt = new Date(s * 1000); return dt.getDate() + ' ' + MONTHS[dt.getMonth()] + ' ' + dt.getFullYear() + (CH_TABS[coinPg.tf][1] === '1h' || CH_TABS[coinPg.tf][1] === '4h' ? ' ' + String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0') : ''); };
+  const fmtT = (s) => { const dt = new Date(s * 1000); return dt.getDate() + ' ' + MONTHS[dt.getMonth()] + ' ' + dt.getFullYear() + (CH_TABS[coinPg.tf][1] === '1d' || CH_TABS[coinPg.tf][1] === '1w' ? ' ' + String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0') : ''); };
   const last = () => { read.textContent = usd(vals[vals.length - 1]) + ' · ' + fmtT(pts[pts.length - 1].t); };
   last();
   const move = (ev) => {
