@@ -14,16 +14,16 @@ const { WRAPPED_NATIVE } = require('../lib/networks');
 const { SOL_MINT } = require('../lib/solana');
 
 const tk = (name, over = {}) => ({ coin_id: 'coinx', base: 'X', target: 'USDT', market: { name, identifier: name.toLowerCase() }, bid_ask_spread_percentage: 0.1, cost_to_move_down_usd: 100000,
-  converted_last: { usd: 10 }, converted_volume: { usd: 1000000 }, trust_score: null, is_stale: false, is_anomaly: false, ...over });
+  converted_last: { usd: 10 }, converted_volume: { usd: 1000000 }, trust_score: 'green', is_stale: false, is_anomaly: false, ...over });
 
 test('pickVenues keeps good pairs and refuses stale, anomalous, yellow, non-USD, bad-price and no-spread pairs', () => {
   const list = [
-    tk('Good'), tk('Green', { trust_score: 'green' }), tk('Stale', { is_stale: true }), tk('Anom', { is_anomaly: true }), tk('Yellow', { trust_score: 'yellow' }),
+    tk('Good'), tk('Green', { trust_score: 'green' }), tk('Unrated', { trust_score: null }), tk('Binance', { trust_score: null }), tk('Stale', { is_stale: true }), tk('Anom', { is_anomaly: true }), tk('Yellow', { trust_score: 'yellow' }),
     tk('Thb', { target: 'THB' }), tk('Off', { converted_last: { usd: 11 } }), tk('NoSpread', { bid_ask_spread_percentage: null }), tk('NoDepth', { cost_to_move_down_usd: null }),
     tk('Other', { coin_id: 'another' }), tk('Usdc', { target: 'USDC' }),
   ];
   const v = pickVenues(list, { refPrice: 10, coinId: 'coinx' });
-  assert.deepEqual(v.map((x) => x.name).sort(), ['Good', 'Green', 'Usdc']);
+  assert.deepEqual(v.map((x) => x.name).sort(), ['Binance', 'Good', 'Green', 'Usdc']);
   assert.deepEqual(pickVenues(list, { refPrice: 50, coinId: 'coinx' }), []); // all far from the on-chain price
   assert.deepEqual(pickVenues(null), []);
 });

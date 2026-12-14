@@ -114,7 +114,7 @@ test('network fee per chain states its source', async () => {
   assert.equal(await n.fee('bitcoin', { price: 0 }), null);
 });
 
-const tk = (name, depth) => ({ coin_id: 'bitcoin', base: 'BTC', target: 'USDT', market: { name, identifier: name.toLowerCase() }, bid_ask_spread_percentage: 0.01, cost_to_move_down_usd: depth, converted_last: { usd: 100000 }, converted_volume: { usd: 5e7 }, trust_score: null, is_stale: false, is_anomaly: false });
+const tk = (name, depth) => ({ coin_id: 'bitcoin', base: 'BTC', target: 'USDT', market: { name, identifier: name.toLowerCase() }, bid_ask_spread_percentage: 0.01, cost_to_move_down_usd: depth, converted_last: { usd: 100000 }, converted_volume: { usd: 5e7 }, trust_score: 'green', is_stale: false, is_anomaly: false });
 function handlers(venues = pickVenues([tk('A', 2e6), tk('B', 3e6), tk('C', 1e6)], { refPrice: 100000, coinId: 'bitcoin' })) {
   const cex = { venues: async () => venues };
   return makeHandlers({ gt: { get: async () => ({ __notFound: true }), hasKey: true }, native: mk(), cex, now: () => 1e12 });
