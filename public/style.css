@@ -350,8 +350,37 @@ form.go button:disabled {
 .stat-loss-nums {
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px 12px;
+}
+
+.stat-loss-nums .stat-pct {
+  flex: none;
+}
+
+/* Numbers stay on one line inside their box; app.js shrinks the font when the text is wider than the box (fitAll). */
+.stat-value,
+.chunks-days,
+.keep-val,
+.cell-num,
+.m-stat-val,
+.m-chunks-days,
+.m-top-real,
+.m-coin-cell-val,
+.m-coin-extra .v,
+.detail-v {
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.stat-loss-nums .stat-value {
+  flex: 0 1 auto;
+}
+
+/* very long values: the three big numbers stack, each with the full width */
+.summary-grid.stack {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .stat-loss.has-loss .stat-value,
@@ -408,6 +437,7 @@ form.go button:disabled {
 }
 
 .chunks-days {
+  max-width: 100%;
   font: 500 clamp(36px, 4.8vw, 56px)/1.05 var(--mono);
   letter-spacing: -0.03em;
   word-spacing: -0.15em;
@@ -416,10 +446,20 @@ form.go button:disabled {
 }
 
 .chunks-keep {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
   gap: 12px;
+  max-width: 100%;
+  min-width: 0;
   color: var(--mint);
+}
+
+.chunks-keep .keep-prefix {
+  flex: none;
+}
+
+.keep-val {
+  flex: 0 1 auto;
 }
 
 .keep-prefix {
@@ -435,6 +475,7 @@ form.go button:disabled {
 }
 
 .chunks-extra {
+  overflow-wrap: anywhere;
   margin-top: 12px;
   font: 400 15px/1.3 var(--mono);
   color: var(--muted);
@@ -487,7 +528,7 @@ form.go button:disabled {
 /* Block 5: Coins table */
 .coins-head {
   display: grid;
-  grid-template-columns: minmax(180px, 1.8fr) repeat(3, minmax(96px, 1fr)) 68px 20px;
+  grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr)) 64px 20px;
   gap: 12px;
   padding: 0 12px 12px;
   border-bottom: 1px solid var(--line);
@@ -510,7 +551,7 @@ form.go button:disabled {
 
 .coin-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1.8fr) repeat(3, minmax(96px, 1fr)) 68px 20px;
+  grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr)) 64px 20px;
   gap: 12px;
   align-items: center;
   width: 100%;
@@ -632,6 +673,12 @@ button.coin-row[aria-expanded="true"] {
   display: inline-flex;
   align-items: baseline;
   gap: 10px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.detail-k {
+  flex: none;
 }
 
 .detail-k {
@@ -851,7 +898,16 @@ button.coin-row[aria-expanded="true"] {
   .m-loss-row {
     display: flex;
     align-items: baseline;
+    flex-wrap: nowrap;
     gap: 10px;
+  }
+
+  .m-loss-row .m-stat-val {
+    flex: 0 1 auto;
+  }
+
+  .m-loss-pct {
+    flex: none;
   }
 
   .m-loss-pct {
@@ -979,7 +1035,7 @@ button.coin-row[aria-expanded="true"] {
 
   .m-top-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(72px, 1fr) minmax(0, max-content) minmax(0, max-content);
     align-items: center;
     gap: 10px;
     width: 100%;
@@ -1001,8 +1057,18 @@ button.coin-row[aria-expanded="true"] {
     height: 24px;
   }
 
+  .m-top-row .coin-id {
+    min-width: 0;
+    overflow: hidden;
+  }
+
   .m-top-row .coin-sym {
     font-size: 14px;
+    flex: none;
+  }
+
+  .m-top-row .chain-tag {
+    display: none;
   }
 
   .m-top-real {
@@ -1059,8 +1125,17 @@ button.coin-row[aria-expanded="true"] {
 
   .m-coin-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 16px 14px;
+  }
+
+  .m-coin-grid > .m-wide {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .m-coin-grid > div {
+    min-width: 0;
   }
 
   .m-coin-cell-val {
@@ -1181,3 +1256,16 @@ button.coin-row[aria-expanded="true"] {
 }
 
 .chunks-stuck { color: var(--cinnabar); margin-left: 14px; white-space: nowrap; }
+
+/* Tablet widths: the coin table gives the numbers more room */
+@media (min-width: 640px) and (max-width: 899px) {
+  .coins-head,
+  .coin-row {
+    grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)) 52px 16px;
+    gap: 8px;
+  }
+
+  .coin-row .chain-tag {
+    display: none;
+  }
+}

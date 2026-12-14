@@ -1,7 +1,6 @@
 'use strict';
 // Plain browser script: no framework, no inline styles/HTML, talks only to /api/wallet, /api/token, and /samples/*.
 const $ = (id) => document.getElementById(id);
-const ADDR = /^(0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const CHAIN_LABELS = {
   eth: 'Ethereum',
@@ -123,8 +122,8 @@ function coinDaysFull(h, t) {
 }
 
 // ---- Stats & Sorting ----
-function computeStats() {
-  const w = state.wallet;
+function computeStats(w = state.wallet, rows = state.rows, pct = state.pct) {
+  const lookup = (h) => rows.get(rowKey(h)) || rows.get(h.mint) || null;
   let shown = 0;
   let real = 0;
   let keep = 0;
@@ -147,14 +146,14 @@ function computeStats() {
     }
     if (!h.check) continue;
     want++;
-    const t = tokenFor(h);
+    const t = lookup(h);
     if (!t) continue;
     settled++;
     if (t.ok) {
       done++;
       shown += t.shown;
       real += t.real;
-      const p = t.plan ? t.plan[String(state.pct)] : null;
+      const p = t.plan ? t.plan[String(pct)] : null;
       if (p && p.days > 0) {
         hasPlan = true;
         spans.push({ days: p.days, usd: t.shown });
@@ -256,12 +255,75 @@ function clearObservers() {
   state.observers = [];
 }
 
+// ---- Fit text: a number never overlaps its neighbour or runs off its box ----
+// Every number element below keeps a single line (CSS: white-space nowrap, min-width 0). Its box is as wide as the layout allows;
+// when the text is wider than the box, the font shrinks to fit (never below FIT_MIN px). A node carrying data-fit="<final text>"
+// (set during count-up) is measured with that final text, so the size never jumps while the digits roll.
+const FIT_SEL = '.stat-value, .chunks-days, .keep-val, .cell-num, .m-stat-val, .m-chunks-days, .m-top-real, .m-coin-cell-val, .m-coin-extra .v, .detail-v';
+const FIT_MIN = 9;
+
+function fitNodes(nodes) {
+  const list = nodes.filter((n) => n.isConnected && n.offsetParent !== null);
+  for (const n of list) n.style.removeProperty('font-size');
+  // numbers that are still counting are measured with their final text (all of them, so neighbours get the right room)
+  const rolling = [...document.querySelectorAll('[data-fit]')].map((n) => ({ n, text: n.textContent }));
+  for (const r of rolling) r.n.textContent = r.n.dataset.fit;
+  const plan = list.map((n) => ({ n, base: parseFloat(getComputedStyle(n).fontSize) || 16, cw: n.clientWidth, sw: n.scrollWidth }));
+  const shrunk = [];
+  for (const m of plan) {
+    if (m.cw > 0 && m.sw > m.cw + 0.5) {
+      const size = Math.max(FIT_MIN, Math.floor((m.base * m.cw / m.sw) * 10) / 10 - 0.1);
+      m.n.style.setProperty('font-size', size + 'px');
+      shrunk.push({ n: m.n, base: m.base, size });
+    }
+  }
+  // font metrics are not perfectly linear: check again and shave a little where it still overflows
+  for (const x of shrunk) {
+    let guard = 0;
+    while (x.n.scrollWidth > x.n.clientWidth + 0.5 && x.size > FIT_MIN && guard++ < 8) {
+      x.size = Math.max(FIT_MIN, Math.floor(x.size * 0.96 * 10) / 10);
+      x.n.style.setProperty('font-size', x.size + 'px');
+    }
+  }
+  for (const r of rolling) r.n.textContent = r.text;
+  return shrunk;
+}
+
+function fitAll() {
+  const grid = document.querySelector('.summary-grid');
+  if (grid) grid.classList.remove('stack');
+  const nodes = [...document.querySelectorAll(FIT_SEL)];
+  const shrunk = fitNodes(nodes);
+  // the three big numbers share one row; when a long value had to shrink a lot, stack them so each gets the full width
+  if (grid && shrunk.some((x) => grid.contains(x.n) && x.size < x.base * 0.72)) {
+    grid.classList.add('stack');
+    fitNodes([...grid.querySelectorAll(FIT_SEL)]);
+  }
+}
+
+let fitQueued = false;
+function queueFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => { fitQueued = false; fitAll(); });
+}
+
+// Set a number's text and fit it (no animation).
+function setNum(node, text) {
+  if (!node) return;
+  delete node.dataset.fit;
+  node.textContent = text;
+  if (node.matches(FIT_SEL)) fitNodes([node]);
+}
+
 function countUp(node, from, to, duration, fmt, delay, runId) {
   if (!node) return;
   if (reducedMotion() || from === to || !Number.isFinite(to)) {
-    node.textContent = fmt(to);
+    setNum(node, fmt(to));
     return;
   }
+  node.dataset.fit = fmt(to);
+  if (node.matches(FIT_SEL)) fitNodes([node]);
   const startAt = performance.now() + (delay || 0);
   node.textContent = fmt(from);
   function tick(now) {
@@ -274,6 +336,7 @@ function countUp(node, from, to, duration, fmt, delay, runId) {
     const eased = 1 - Math.pow(1 - p, 3);
     node.textContent = fmt(from + (to - from) * eased);
     if (p < 1) requestAnimationFrame(tick);
+    else { delete node.dataset.fit; queueFit(); }
   }
   requestAnimationFrame(tick);
 }
@@ -377,10 +440,10 @@ function applySummaryDesktop(stats, animate, runId) {
     countUp($('val-loss'), 0, stats.loss, 820, lossUsd, 360, runId);
     countUp($('val-pct'), 0, stats.lossPct, 820, lossPctFmt, 360, runId);
   } else {
-    $('val-shown').textContent = usd(stats.shown);
-    $('val-real').textContent = usd(stats.real);
-    $('val-loss').textContent = lossUsd(stats.loss);
-    $('val-pct').textContent = lossPctFmt(stats.lossPct);
+    setNum($('val-shown'), usd(stats.shown));
+    setNum($('val-real'), usd(stats.real));
+    setNum($('val-loss'), lossUsd(stats.loss));
+    setNum($('val-pct'), lossPctFmt(stats.lossPct));
   }
   setWorthBar($('worth-bar'), $('worth-keep'), $('worth-loss'), stats, animate, runId);
 }
@@ -400,13 +463,13 @@ function applyChunksDesktop(stats, animate, runId) {
       return r === 1 ? '1 day' : r + ' days';
     }, 0, runId);
   } else {
-    daysNode.textContent = finalDays;
+    setNum(daysNode, finalDays);
   }
 
   if (animate && !reducedMotion()) {
     countUp(keepNode, 0, stats.keep, 900, usd, 120, runId);
   } else {
-    keepNode.textContent = usd(stats.keep);
+    setNum(keepNode, usd(stats.keep));
   }
 
   extraNode.textContent = '+' + usd(stats.extra) + ' vs selling today';
@@ -531,6 +594,7 @@ function renderCoinsDesktop() {
         if (tog) tog.textContent = open ? '+' : '−';
         if (open) state.expanded.delete(key);
         else state.expanded.add(key);
+        if (!open) fitAll();
       });
 
       item.append(detail);
@@ -803,8 +867,8 @@ function renderMobileDeck(stats, fresh) {
 
     const grid = el('div', 'm-coin-grid');
 
-    const cell = (label, valText, valCls, dataKey) => {
-      const box = el('div');
+    const cell = (label, valText, valCls, dataKey, wide) => {
+      const box = el('div', wide ? 'm-wide' : null);
       box.append(el('div', 'm-stat-label', label));
       const v = el('div', 'm-coin-cell-val' + (valCls ? ' ' + valCls : ''), valText);
       if (dataKey) v.dataset.m = dataKey;
@@ -812,18 +876,18 @@ function renderMobileDeck(stats, fresh) {
       return box;
     };
 
-    grid.append(cell('Wallet shows', usd(shownVal), '', 'c-shown'));
+    grid.append(cell('Wallet shows', usd(shownVal), '', 'c-shown', true));
     if (realVal != null) {
-      grid.append(cell('Really worth', usd(realVal), 'big', 'c-real'));
+      grid.append(cell('Really worth', usd(realVal), 'big', 'c-real', true));
     } else if (!t && h.check) {
-      const box = el('div');
+      const box = el('div', 'm-wide');
       box.append(el('div', 'm-stat-label', 'Really worth'));
       const v = el('div', 'm-coin-cell-val');
       v.append(el('span', 'skel'));
       box.append(v);
       grid.append(box);
     } else {
-      grid.append(cell('Really worth', 'No data', 'muted', ''));
+      grid.append(cell('Really worth', 'No data', 'muted', '', true));
     }
 
     if (lossVal != null) {
@@ -965,6 +1029,7 @@ function renderAll(fresh) {
   }
   renderCoinsDesktop();
   renderMobileDeck(stats, fresh);
+  fitAll();
 
   if (fresh) {
     setupObservers(stats);
@@ -1040,11 +1105,14 @@ function showError(msg, retryFn) {
   row.hidden = false;
 }
 
+// The server decides what is a valid address and says why; the page shows that text as it is.
 function mapError(err) {
-  if (!err) return { msg: 'CoinGecko is busy', retry: true };
-  if (err.status === 400) return { msg: 'Not a wallet address', retry: false };
+  if (!err) return { msg: 'Could not reach the server. Try again.', retry: true };
   if (err.code === 'EMPTY') return { msg: 'No coins found', retry: false };
-  return { msg: 'CoinGecko is busy', retry: true };
+  const said = typeof err.serverMessage === 'string' ? err.serverMessage.trim() : '';
+  if (err.status >= 400 && err.status < 500 && err.status !== 429) return { msg: said || 'Not a wallet address', retry: false };
+  if (err.status) return { msg: said || 'CoinGecko is busy', retry: true };
+  return { msg: 'Could not reach the server. Try again.', retry: true };
 }
 
 // ---- Data Loading ----
@@ -1053,8 +1121,9 @@ async function api(url) {
   let body = {};
   try { body = await res.json(); } catch (e) { /* non-JSON */ }
   if (!res.ok) {
-    const e = new Error(body.error || 'CoinGecko is busy');
+    const e = new Error(typeof body.error === 'string' && body.error ? body.error : 'CoinGecko is busy');
     e.status = res.status;
+    e.serverMessage = typeof body.error === 'string' ? body.error : '';
     throw e;
   }
   return body;
@@ -1093,6 +1162,7 @@ function present(w, address, recordedAt, sampleId) {
   state.expanded = new Set();
   state.revealedDesktop = new Set();
   state.revealedCards = new Set();
+  for (const n of document.querySelectorAll('[data-fit]')) delete n.dataset.fit;
 
   $('result').hidden = false;
   syncControls();
@@ -1133,8 +1203,8 @@ async function loadSample(s, push = true) {
 async function loadWallet(address, push = true) {
   address = address.trim();
   showError('');
-  if (!ADDR.test(address)) {
-    showError('Not a wallet address');
+  if (!address) {
+    showError('Paste a wallet address');
     return;
   }
   $('addr').value = address;
@@ -1195,6 +1265,7 @@ $('form').addEventListener('submit', (e) => {
 
 let lastMobile = isMobile();
 window.addEventListener('resize', () => {
+  queueFit();
   const nowMobile = isMobile();
   if (nowMobile !== lastMobile) {
     lastMobile = nowMobile;

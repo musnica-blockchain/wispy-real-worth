@@ -87,10 +87,11 @@ test('desktop shows numbers, pace and sort switches, coin drawer, and clean copy
     const detailText = await page.locator('#coins-list .coin-detail:not([hidden])').first().innerText();
     assert.match(detailText, /Paid|Checked with Jupiter/);
 
-    // Invalid address gives short direct error
+    // Any text is sent to the server; its error text is shown as it is
     await page.fill('#addr', 'not-a-wallet');
     await page.click('#btn');
-    assert.equal(await page.locator('#err').innerText(), 'Not a wallet address');
+    await page.waitForFunction(() => document.getElementById('err').innerText.trim() !== '');
+    assert.equal(await page.locator('#err').innerText(), 'Paste a Solana wallet address (32 to 44 letters and numbers).'); // the server's own text
 
     assert.equal(errors.length, 0, errors.join('; '));
   } finally { await browser.close(); d.server.close(); }
