@@ -252,7 +252,7 @@ test('handlers: an EVM coin gets exchange venues (by its CoinGecko id), network 
   assert.equal(b.ok, true);
   assert.equal(asked[0][0], 'ethereum-name-service');
   assert.ok(b.cex.exchanges.length >= 1 && b.cex.depthUsd > 0);
-  assert.ok(b.venues.cexUsd > 0 && b.networkFee.nowUsd > 0 && b.networkFee.chunkTxs[20] >= 1 && b.networkFee.chunkTxs[10] === null); // 10% plan is past 90 days: days only
+  assert.ok(b.venues.cexUsd > 0 && b.networkFee.nowUsd > 0 && b.networkFee.chunkTxs[20] >= 1 ); // chunk transaction counts are given for rates that finish within a year
   assert.deepEqual(b.proof, { status: 'none' });
   assert.ok(b.real <= b.shown && Math.abs(b.feesPct + b.impactPct - b.haircutPct) < 1e-6);
   // failing look-ups never invent anything

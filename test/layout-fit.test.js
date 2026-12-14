@@ -17,7 +17,7 @@ function scale(o, k) {
 test('huge values: every number fits its box and none overlap', { skip }, async () => {
   const d = await demo.start();
   const browser = await chromium.launch({ executablePath: demo.chromeExe(), chromiumSandbox: false });
-  const sel = '.stat-value, .chunks-days, .keep-val, .cell-num, .m-stat-val, .m-chunks-days, .m-top-real, .m-coin-cell-val, .m-coin-extra .v, .detail-v';
+  const sel = '.cp-big, .stat-value, .chunks-days, .keep-val, .cell-num, .m-stat-val, .m-chunks-days, .m-top-real, .m-coin-cell-val, .m-coin-extra .v, .detail-v';
   try {
     for (const k of [1e4, 1e7]) {
       for (const w of [320, 390, 640, 768, 980, 1280, 1920]) {
@@ -38,7 +38,7 @@ test('huge values: every number fits its box and none overlap', { skip }, async 
             if (n.offsetParent === null) continue;
             if (n.scrollWidth > n.clientWidth + 1) out.push('overflow ' + n.className + ' ' + n.textContent);
           }
-          const vals = [...document.querySelectorAll('#desktop-view .stat-value, #desktop-view .stat-pct, .chunks-days, .keep-val')].filter((n) => n.offsetParent);
+          const vals = [...document.querySelectorAll('#desktop-view .stat-value, #desktop-view .stat-pct, .cp-big')].filter((n) => n.offsetParent);
           const rect = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
           for (let i = 0; i < vals.length; i++) for (let j = i + 1; j < vals.length; j++) {
             const A = rect(vals[i]); const B = rect(vals[j]);

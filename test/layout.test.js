@@ -21,7 +21,7 @@ test('layout 360-1920: no horizontal page overflow, blocks and swipe deck fit', 
         const m = await page.evaluate(() => {
           const vw = document.documentElement.clientWidth;
           const wide = [...document.querySelectorAll('body *')]
-            .filter((e) => !e.closest('.deck'))
+            .filter((e) => !e.closest('.deck') && !e.closest('.strip'))
             .filter((e) => {
               const r = e.getBoundingClientRect();
               return r.width > 0 && r.height > 0 && (r.right > vw + 1 || r.left < -1);
@@ -68,24 +68,30 @@ test('desktop shows numbers, pace and sort switches, coin drawer, and clean copy
     assert.match(text, /Really worth/);
     assert.match(text, /You lose/);
     assert.match(text, /Sell in chunks/);
-    assert.match(text, /Faster/);
-    assert.match(text, /Balanced/);
-    assert.match(text, /Safest/);
+    assert.match(text, /I accept losing at most/);
+    assert.doesNotMatch(text, /Faster|Balanced|Safest/);
     assert.match(text, /Data by CoinGecko/);
     assert.doesNotMatch(text, /% of daily volume|% of volume/i);
     assert.doesNotMatch(text, /!/);
 
-    await page.click('#desktop-view [data-pct="20"]');
-    assert.equal(await page.getAttribute('#desktop-view [data-pct="20"]', 'aria-pressed'), 'true');
+    const readDays = () => page.locator('#cp-desktop .cp-days').innerText();
+    const d0 = await readDays();
+    await page.locator('#cp-desktop .cp-chip', { hasText: 'Any' }).click();
+    assert.equal(await page.locator('#cp-desktop .cp-chip', { hasText: 'Any' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await readDays(), 'Today');
+    assert.notEqual(d0, 'Today');
     await page.click('#desktop-view [data-sort="trapped"]');
     assert.equal(await page.getAttribute('#desktop-view [data-sort="trapped"]', 'aria-pressed'), 'true');
 
-    // Expand a coin row with details (Paid / Checked with Jupiter)
-    const exp = page.locator('#coins-list button.coin-row.expandable').first();
-    await exp.click();
-    assert.equal(await exp.getAttribute('aria-expanded'), 'true');
-    const detailText = await page.locator('#coins-list .coin-detail:not([hidden])').first().innerText();
-    assert.match(detailText, /Paid|Checked with Jupiter/);
+    // Click a coin row: the coin page opens with the numbers, then closes on Escape
+    await page.locator('#coins-list button.coin-row').first().click();
+    await page.waitForSelector('#coinpg:not([hidden]) .cp-nums');
+    const pgText = await page.locator('#coinpg').innerText();
+    assert.match(pgText, /Holds/);
+    assert.match(pgText, /Can sell now/);
+    assert.match(pgText, /You lose/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#coinpg').isHidden(), true);
 
     // Any text is sent to the server; its error text is shown as it is
     await page.fill('#addr', 'not-a-wallet');
@@ -108,9 +114,9 @@ test('phone swipe deck and recorded sample pill + refresh work cleanly', { skip 
     page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.url()); });
 
     await page.goto(d.url + '/', { waitUntil: 'networkidle' });
+    await page.waitForSelector('#samples .tile');
     const buttons = await page.locator('#samples button').count();
-    assert.ok(buttons >= 2, 'at least two sample buttons');
-    assert.equal(await page.locator('#samples button small').count(), 0, 'sample buttons show only their label');
+    assert.ok(buttons >= 2, 'at least two sample tiles');
 
     await page.locator('#samples button').first().click();
     await page.waitForSelector('#deck .deck-card');

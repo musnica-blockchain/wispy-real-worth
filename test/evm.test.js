@@ -299,9 +299,9 @@ test('full EVM token analysis from real ENS fixtures: shown, real, plan, flags, 
   assert.ok(b.liquidity > 570000 && b.liquidity < 600000, 'liquidity ' + b.liquidity);
   assert.ok(b.volume7 > 10000, 'volume7 ' + b.volume7);
   assert.equal(b.volume7Days, 7);
-  assert.deepEqual(Object.keys(b.plan).sort(), ['10', '20', '5']);
-  assert.ok(b.plan[5].days > b.plan[10].days && b.plan[10].days > b.plan[20].days && b.plan[20].days > 90);
-  assert.equal(b.plan[10].chunkedRealUsd, null, '>90 days omits chunk simulation');
+  assert.deepEqual(Object.keys(b.plan).sort(), ['1', '10', '2', '20', '35', '5', '50']);
+  assert.ok(b.plan[20] === null || b.plan[20].days > 90, 'big bag takes months');
+  assert.equal(b.plan[1], null, '>365 days is No data');
   assert.ok(b.flags.some((f) => f.id === 'ceiling'));
   assert.ok(b.flags.some((f) => f.id === 'size'));
 

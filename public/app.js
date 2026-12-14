@@ -9,9 +9,11 @@ const CHAIN_LABELS = {
   bsc: 'BNB',
   polygon_pos: 'Polygon',
   optimism: 'Optimism',
+  bitcoin: 'Bitcoin', tron: 'Tron', ton: 'TON', sui: 'Sui', hyperliquid: 'Hyperliquid', manual: '',
   avax: 'Avalanche', linea: 'Linea', zksync: 'zkSync', unichain: 'Unichain', 'world-chain': 'World Chain', hyperevm: 'HyperEVM', monad: 'Monad', stable: 'Stable', robinhood: 'Robinhood', arc: 'Arc'
 };
 
+const NATIVE_NETS = new Set(['bitcoin', 'tron', 'ton', 'sui', 'hyperliquid', 'manual']);
 let SAMPLES = [];
 const state = {
   wallet: null,
@@ -55,7 +57,7 @@ function tokenFor(h) {
 function chainLabel(h) {
   const net = h.network || 'solana';
   if (net === 'solana') return '';
-  return CHAIN_LABELS[net] || net;
+  return net in CHAIN_LABELS ? CHAIN_LABELS[net] : net;
 }
 
 function shortAddr(a) {
@@ -259,7 +261,7 @@ function clearObservers() {
 // Every number element below keeps a single line (CSS: white-space nowrap, min-width 0). Its box is as wide as the layout allows;
 // when the text is wider than the box, the font shrinks to fit (never below FIT_MIN px). A node carrying data-fit="<final text>"
 // (set during count-up) is measured with that final text, so the size never jumps while the digits roll.
-const FIT_SEL = '.stat-value, .chunks-days, .keep-val, .cell-num, .m-stat-val, .m-chunks-days, .m-top-real, .m-coin-cell-val, .m-coin-extra .v, .detail-v';
+const FIT_SEL = '.cp-big, .stat-value, .chunks-days, .keep-val, .cell-num, .m-stat-val, .m-chunks-days, .m-top-real, .m-coin-cell-val, .m-coin-extra .v, .detail-v';
 const FIT_MIN = 9;
 
 function fitNodes(nodes) {
@@ -370,39 +372,6 @@ function setWorthBar(barEl, keepEl, lossEl, stats, animate, runId) {
   }, 1260, runId);
 }
 
-function buildChunkBars(container, stats, immediate) {
-  container.replaceChildren();
-  container.classList.remove('bars-in');
-  if (!stats.hasPlan || stats.maxDays <= 0) return;
-
-  const shownCount = Math.min(stats.maxDays, 30);
-  for (let i = 0; i < shownCount; i++) {
-    const b = el('span', 'chunk-bar');
-    b.style.setProperty('--i', String(i));
-    container.append(b);
-  }
-  if (stats.maxDays > 30) {
-    const moreText = stats.maxDays > 90 ? '+60+' : '+' + (stats.maxDays - 30);
-    container.append(el('span', 'chunk-more', moreText));
-  }
-  if (immediate || reducedMotion()) {
-    container.classList.add('bars-in');
-  }
-}
-
-function triggerChunkBars(container) {
-  if (!container) return;
-  if (reducedMotion()) {
-    container.classList.add('bars-in');
-    return;
-  }
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      container.classList.add('bars-in');
-    });
-  });
-}
-
 // ---- Desktop Rendering ----
 function renderMetaBar(stats) {
   $('meta-addr').textContent = shortAddr(state.address);
@@ -448,36 +417,9 @@ function applySummaryDesktop(stats, animate, runId) {
   setWorthBar($('worth-bar'), $('worth-keep'), $('worth-loss'), stats, animate, runId);
 }
 
-function applyChunksDesktop(stats, animate, runId) {
-  const daysNode = $('chunks-days');
-  const keepNode = $('chunks-keep');
-  const extraNode = $('chunks-extra');
-  const barsNode = $('chunk-bars');
-
-  const finalDays = daysText(stats.maxDays, stats.hasPlan, stats.isCashOnly);
-  if (animate && !reducedMotion() && stats.hasPlan && stats.maxDays > 0) {
-    const target = Math.min(stats.maxDays, 90);
-    countUp(daysNode, 0, target, 820, (v) => {
-      const r = Math.max(1, Math.round(v));
-      if (stats.maxDays > 90 && r >= 90) return '90+ days';
-      return r === 1 ? '1 day' : r + ' days';
-    }, 0, runId);
-  } else {
-    setNum(daysNode, finalDays);
-  }
-
-  if (animate && !reducedMotion()) {
-    countUp(keepNode, 0, stats.keep, 900, usd, 120, runId);
-  } else {
-    setNum(keepNode, usd(stats.keep));
-  }
-
-  extraNode.textContent = '+' + usd(stats.extra) + ' vs selling today';
-  extraNode.classList.toggle('positive', stats.extra >= 0.5);
-  if (stats.stuck >= 1) extraNode.append(el('span', 'chunks-stuck', usd(stats.stuck) + ' stuck'));
-
-  buildChunkBars(barsNode, stats, !animate);
-  if (animate) triggerChunkBars(barsNode);
+function applyChunksDesktop() {
+  if (!$('cp-desktop').firstChild) $('cp-desktop').append(cpMake());
+  cpUpdate();
 }
 
 function hasCoinDetail(h, t) {
@@ -495,15 +437,9 @@ function renderCoinsDesktop() {
     const t = tokenFor(h);
     const key = rowKey(h);
     const item = el('div', 'coin-item');
-    const expandable = hasCoinDetail(h, t);
-    const isOpen = expandable && state.expanded.has(key);
-
-    const rowTag = expandable ? 'button' : 'div';
-    const row = el(rowTag, 'coin-row' + (expandable ? ' expandable' : ''));
-    if (expandable) {
-      row.type = 'button';
-      row.setAttribute('aria-expanded', String(isOpen));
-    }
+    const row = el('button', 'coin-row');
+    row.type = 'button';
+    row.addEventListener('click', () => openCoin(h));
 
     // Coin cell
     const idCell = el('span', 'coin-id');
@@ -542,7 +478,7 @@ function renderCoinsDesktop() {
       );
     }
 
-    row.append(el('span', 'coin-toggle', expandable ? (isOpen ? '−' : '+') : ''));
+    row.append(el('span', 'coin-toggle', '›'));
 
     item.append(row);
 
@@ -561,70 +497,11 @@ function renderCoinsDesktop() {
       item.append(rbar);
     }
 
-    // Expandable detail drawer
-    if (expandable) {
-      const detail = el('div', 'coin-detail');
-      detail.hidden = !isOpen;
-
-      if (h.pnl && h.pnl.costUsd > 0) {
-        const paidPair = el('div', 'detail-pair');
-        paidPair.append(el('span', 'detail-k', 'Paid'), el('span', 'detail-v strong', usd(h.pnl.costUsd)));
-        detail.append(paidPair);
-
-        const realVal = h.kind === 'cash' ? h.shown : (t && t.ok ? t.real : null);
-        if (realVal != null) {
-          const vsPair = el('div', 'detail-pair');
-          const cls = realVal >= h.pnl.costUsd ? 'detail-v strong mint' : 'detail-v strong loss';
-          vsPair.append(el('span', 'detail-k', 'Really worth'), el('span', cls, usd(realVal)));
-          detail.append(vsPair);
-        }
-      }
-
-      if (t && t.proof && t.proof.status === 'ok' && (h.network || 'solana') === 'solana') {
-        const jupPair = el('div', 'detail-pair');
-        jupPair.append(el('span', 'detail-k', 'Checked with Jupiter'), el('span', 'detail-v', usd(t.proof.jupiterUsd)));
-        detail.append(jupPair);
-      }
-
-      row.addEventListener('click', () => {
-        const open = !detail.hidden;
-        detail.hidden = open;
-        row.setAttribute('aria-expanded', String(!open));
-        const tog = row.querySelector('.coin-toggle');
-        if (tog) tog.textContent = open ? '+' : '−';
-        if (open) state.expanded.delete(key);
-        else state.expanded.add(key);
-        if (!open) fitAll();
-      });
-
-      item.append(detail);
-    }
-
     list.append(item);
   }
 }
 
 // ---- Mobile Swipe Deck Rendering ----
-function makeMobilePaceSwitch() {
-  const seg = el('div', 'seg m-seg');
-  seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', 'Selling pace');
-  const opts = [
-    { pct: 20, label: 'Faster' },
-    { pct: 10, label: 'Balanced' },
-    { pct: 5, label: 'Safest' }
-  ];
-  for (const o of opts) {
-    const b = el('button', null, o.label);
-    b.type = 'button';
-    b.dataset.pct = String(o.pct);
-    b.setAttribute('aria-pressed', String(state.pct === o.pct));
-    b.addEventListener('click', () => setPace(o.pct));
-    seg.append(b);
-  }
-  return seg;
-}
-
 function makeMobileSortSwitch() {
   const seg = el('div', 'seg m-sort');
   seg.setAttribute('role', 'group');
@@ -677,19 +554,7 @@ function animateMobileCard(cardEl, stats, runId) {
     countUp(pNode, 0, stats.lossPct, 820, lossPctFmt, 360, runId);
     setWorthBar(bar, keepEl, lossEl, stats, true, runId);
   } else if (kind === 'chunks') {
-    const dNode = cardEl.querySelector('[data-m="days"]');
-    const kNode = cardEl.querySelector('[data-m="keep"]');
-    const bars = cardEl.querySelector('.chunk-bars');
-    if (stats.hasPlan && stats.maxDays > 0) {
-      const target = Math.min(stats.maxDays, 90);
-      countUp(dNode, 0, target, 820, (v) => {
-        const r = Math.max(1, Math.round(v));
-        if (stats.maxDays > 90 && r >= 90) return '90+ days';
-        return r === 1 ? '1 day' : r + ' days';
-      }, 0, runId);
-    }
-    countUp(kNode, 0, stats.keep, 900, usd, 120, runId);
-    triggerChunkBars(bars);
+    cpUpdate();
   } else if (kind === 'coin') {
     const shown = Number(cardEl.dataset.shown);
     const real = cardEl.dataset.real !== '' ? Number(cardEl.dataset.real) : null;
@@ -784,22 +649,7 @@ function renderMobileDeck(stats, fresh) {
 
   const c2Head = el('div', 'm-card-head');
   c2Head.append(el('h2', 'm-card-title', 'Sell in chunks'));
-  c2.append(c2Head, makeMobilePaceSwitch());
-
-  const mDays = el('div', 'm-chunks-days', daysText(stats.maxDays, stats.hasPlan, stats.isCashOnly));
-  mDays.dataset.m = 'days';
-  const mKeepWrap = el('div', 'm-chunks-keep');
-  mKeepWrap.append(el('span', 'keep-prefix', 'keep'));
-  const mKeepVal = el('span', 'keep-val', usd(stats.keep));
-  mKeepVal.dataset.m = 'keep';
-  mKeepWrap.append(mKeepVal);
-  const mExtra = el('div', 'm-chunks-extra' + (stats.extra >= 0.5 ? ' positive' : ''), '+' + usd(stats.extra) + ' vs selling today');
-  if (stats.stuck >= 1) mExtra.append(el('span', 'chunks-stuck', usd(stats.stuck) + ' stuck'));
-  const mChunkBars = el('div', 'chunk-bars');
-  mChunkBars.setAttribute('aria-hidden', 'true');
-  const c2Done = state.revealedCards.has(1) || reducedMotion();
-  buildChunkBars(mChunkBars, stats, c2Done);
-  c2.append(mDays, mKeepWrap, mExtra, mChunkBars);
+  c2.append(c2Head, cpMake());
   cards.push({ el: c2, label: 'Sell in chunks' });
 
   // Card 3: Top coins (max 5 compact rows)
@@ -916,6 +766,10 @@ function renderMobileDeck(stats, fresh) {
       cc.append(foot);
     }
 
+    cc.tabIndex = 0;
+    cc.setAttribute('role', 'button');
+    cc.addEventListener('click', () => openCoin(h));
+    cc.addEventListener('keydown', (e) => { if (e.key === 'Enter') openCoin(h); });
     cards.push({ el: cc, label: h.symbol || h.name || 'Coin' });
   });
 
@@ -976,7 +830,7 @@ function setupObservers(stats) {
           b.el.classList.add('revealed');
           const curStats = computeStats();
           if (b.key === 'summary') applySummaryDesktop(curStats, true, runId);
-          else if (b.key === 'chunks') applyChunksDesktop(curStats, true, runId);
+          else if (b.key === 'chunks') applyChunksDesktop();
         }
       }, { threshold: thresh });
       ob.observe(b.el);
@@ -984,7 +838,7 @@ function setupObservers(stats) {
     }
   } else if (!isMobile()) {
     applySummaryDesktop(stats, false, runId);
-    applyChunksDesktop(stats, false, runId);
+    applyChunksDesktop();
   }
 
   // Mobile deck card observer (>= 60% visible in deck)
@@ -1014,22 +868,20 @@ function renderAll(fresh) {
   renderMetaBar(stats);
 
   const summaryRevealed = state.revealedDesktop.has('summary') || reducedMotion();
-  const chunksRevealed = state.revealedDesktop.has('chunks') || reducedMotion();
-
+  
   if (summaryRevealed) {
     applySummaryDesktop(stats, false, state.run);
   } else if (fresh) {
     $('worth-keep').style.setProperty('--keep-w', '0%');
     $('worth-loss').style.setProperty('--loss-w', '0%');
   }
-  if (chunksRevealed) {
-    applyChunksDesktop(stats, false, state.run);
-  } else if (fresh) {
-    buildChunkBars($('chunk-bars'), stats, false);
-  }
+  applyChunksDesktop();
   renderCoinsDesktop();
   renderMobileDeck(stats, fresh);
+  cpUpdate();
   fitAll();
+  saveChecked(stats);
+  coinRefresh();
 
   if (fresh) {
     setupObservers(stats);
@@ -1041,33 +893,11 @@ function renderAll(fresh) {
 
 // ---- Controls ----
 function syncControls() {
-  for (const b of document.querySelectorAll('[data-pct]')) {
-    b.setAttribute('aria-pressed', String(+b.dataset.pct === state.pct));
-  }
   for (const b of document.querySelectorAll('[data-sort]')) {
     b.setAttribute('aria-pressed', String(b.dataset.sort === state.sort));
   }
   for (const b of $('samples').querySelectorAll('button')) {
     b.setAttribute('aria-current', b.dataset.sampleId && b.dataset.sampleId === state.sampleId ? 'true' : 'false');
-  }
-}
-
-function setPace(pct) {
-  if (state.pct === pct) return;
-  state.pct = pct;
-  syncControls();
-  if (!state.wallet) return;
-  const stats = computeStats();
-  applyChunksDesktop(stats, true, state.run);
-  renderCoinsDesktop();
-  renderMobileDeck(stats, false);
-  if (isMobile()) {
-    const c2 = $('deck').querySelector('[data-card-kind="chunks"]');
-    if (c2) {
-      buildChunkBars(c2.querySelector('.chunk-bars'), stats, false);
-      triggerChunkBars(c2.querySelector('.chunk-bars'));
-    }
-    setupObservers(stats);
   }
 }
 
@@ -1134,7 +964,9 @@ async function checkOne(h, run) {
   const url = '/api/token?mint=' + encodeURIComponent(h.mint) +
     '&raw=' + encodeURIComponent(h.raw) +
     '&decimals=' + encodeURIComponent(h.decimals) +
-    '&network=' + encodeURIComponent(net);
+    '&network=' + encodeURIComponent(net) +
+    (h.network === 'manual' || NATIVE_NETS.has(h.network) ? '&amount=' + encodeURIComponent(h.amount) : '') +
+    (h.feeVbytes ? '&vbytes=' + encodeURIComponent(h.feeVbytes) : '');
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -1155,11 +987,14 @@ async function checkOne(h, run) {
 }
 
 function present(w, address, recordedAt, sampleId) {
+  closeCoin();
+  state.manual = '';
   state.wallet = w;
   state.address = address;
   state.recordedAt = recordedAt || null;
   state.sampleId = sampleId || null;
   state.expanded = new Set();
+  cpReset();
   state.revealedDesktop = new Set();
   state.revealedCards = new Set();
   for (const n of document.querySelectorAll('[data-fit]')) delete n.dataset.fit;
@@ -1181,6 +1016,7 @@ function present(w, address, recordedAt, sampleId) {
 
 function triggerRefresh(btn) {
   if (!state.address) return;
+  if (state.manual) return loadCoins(state.manual, true);
   for (const b of document.querySelectorAll('#refresh-btn, [data-refresh]')) {
     b.disabled = true;
     b.textContent = 'Refreshing...';
@@ -1191,13 +1027,25 @@ function triggerRefresh(btn) {
 async function loadSample(s, push = true) {
   showError('');
   let rec = null;
-  try { rec = await api('/samples/' + s.address + '.json'); } catch (e) { /* fall back to live */ }
+  rec = RECS[s.address] || null;
+  if (!rec) try { rec = await api('/samples/' + s.address + '.json'); } catch (e) { /* fall back to live */ }
   if (!rec || !rec.wallet) return loadWallet(s.address, push);
   state.run++;
   state.rows = new Map(Object.entries(rec.tokens || {}));
   $('addr').value = s.address;
   present(rec.wallet, s.address, rec.recordedAt, s.id);
   if (push) history.pushState({ sample: s.id }, '', '?sample=' + encodeURIComponent(s.id));
+}
+
+async function checkAll(w, run) {
+  const queue = w.holdings.filter((h) => h.check);
+  let i = 0;
+  await Promise.all([0, 1].map(async () => {
+    while (i < queue.length) {
+      const h = queue[i++];
+      await checkOne(h, run);
+    }
+  }));
 }
 
 async function loadWallet(address, push = true) {
@@ -1224,14 +1072,7 @@ async function loadWallet(address, push = true) {
     present(w, address, null, null);
     if (push) history.pushState({ address }, '', '?wallet=' + encodeURIComponent(address));
 
-    const queue = w.holdings.filter((h) => h.check);
-    let i = 0;
-    await Promise.all([0, 1].map(async () => {
-      while (i < queue.length) {
-        const h = queue[i++];
-        await checkOne(h, run);
-      }
-    }));
+    await checkAll(w, run);
   } catch (e) {
     if (run !== state.run) return;
     const mapped = mapError(e);
@@ -1250,9 +1091,6 @@ async function loadWallet(address, push = true) {
 }
 
 // ---- Events & Init ----
-for (const b of document.querySelectorAll('#desktop-view [data-pct]')) {
-  b.addEventListener('click', () => setPace(+b.dataset.pct));
-}
 for (const b of document.querySelectorAll('#desktop-view [data-sort]')) {
   b.addEventListener('click', () => setSort(b.dataset.sort));
 }
@@ -1276,9 +1114,11 @@ window.addEventListener('resize', () => {
 function fromUrl() {
   const q = new URLSearchParams(location.search);
   const a = q.get('wallet');
+  const cs = q.get('coins');
   const id = q.get('sample');
   const s = id && SAMPLES.find((x) => x.id === id);
   if (a) loadWallet(a, false);
+  else if (cs) loadCoins(cs, false);
   else if (s) loadSample(s, false);
   else {
     state.run++;
@@ -1294,12 +1134,6 @@ window.addEventListener('popstate', fromUrl);
 
 (async () => {
   try { SAMPLES = await api('/samples/index.json'); } catch (e) { SAMPLES = []; }
-  for (const s of SAMPLES) {
-    const b = el('button', null, s.label);
-    b.type = 'button';
-    b.dataset.sampleId = s.id;
-    b.addEventListener('click', () => loadSample(s));
-    $('samples').append(b);
-  }
+  await initLanding(SAMPLES);
   if (location.search) fromUrl();
 })();

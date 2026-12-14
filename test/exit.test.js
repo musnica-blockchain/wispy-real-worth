@@ -95,10 +95,9 @@ test('errorPct: signed miss against the live quote', () => {
   assert.equal(errorPct(1, 0), null);
 });
 
-test('a position far bigger than the pools: days are given, but no "same pools every day" simulation past 90 days', () => {
+test('a position far bigger than the pools: past a year of selling there is No data (null)', () => {
   const a = analyse({ addr: TOKEN, amount: 5e7, price: 1, pools: [pool({ reserve_in_usd: '2000', volume_usd: { h24: '500' } })], trades: {} });
-  assert.ok(a.plan[10].days > 90);
-  assert.equal(a.plan[10].chunkedRealUsd, null); assert.equal(a.plan[10].savedUsd, null);
+  assert.equal(a.plan[10], null);
   assert.ok(a.flags.find((f) => f.id === 'size').text.includes('more than 10 times'));
   assert.ok(a.real < 0.01 * a.shown);
 });

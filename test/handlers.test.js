@@ -94,7 +94,7 @@ test('token: estimate + proof, with the miss against the Jupiter quote', async (
   assert.equal(b.proof.status, 'ok'); assert.equal(b.proof.jupiterUsd, q.out);
   assert.ok(Math.abs(b.proof.errPct - (100 * (b.real - q.out)) / q.out) < 1e-9);
   assert.ok(Math.abs(b.proof.errPct) < 15);
-  assert.deepEqual(Object.keys(b.plan).sort(), ['10', '20', '5']);
+  assert.deepEqual(Object.keys(b.plan).sort(), ['1', '10', '2', '20', '35', '5', '50']);
   assert.equal(jup.calls[0][1], x.raw, 'the quote is for exactly the same raw amount');
   assert.equal(b.credit, 'Data by CoinGecko API');
 });

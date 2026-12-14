@@ -21,15 +21,45 @@
   <main>
     <section id="hero" class="hero">
       <h1>What is your wallet really worth?</h1>
-      <form class="go" id="form" autocomplete="off">
-        <input id="addr" name="address" placeholder="Wallet address" aria-label="Wallet address" spellcheck="false" autocapitalize="off" autocorrect="off">
-        <button type="submit" id="btn">Check</button>
-      </form>
+      <div class="mode" role="group" aria-label="Input mode">
+        <button type="button" data-mode="address" aria-pressed="true">Address</button>
+        <button type="button" data-mode="coins" aria-pressed="false">Type coins</button>
+      </div>
+      <div class="gowrap">
+        <div class="typed" id="typed" hidden>
+          <div class="typed-rows" id="typed-rows"></div>
+          <div class="typed-actions">
+            <button type="button" class="btn-ghost" id="typed-add">Add coin</button>
+            <button type="button" class="typed-go" id="typed-go">Check</button>
+          </div>
+        </div>
+        <form class="go" id="form" autocomplete="off">
+          <input id="addr" name="address" placeholder="Check any wallet address" aria-label="Check any wallet address" spellcheck="false" autocapitalize="off" autocorrect="off">
+          <button type="button" id="connect-btn" class="btn-connect" aria-haspopup="true" aria-expanded="false">Connect wallet</button>
+          <button type="submit" id="btn">Check</button>
+        </form>
+        <div class="wmenu" id="wmenu" hidden></div>
+      </div>
       <div class="err-row" id="err-row" role="alert" hidden>
         <span id="err"></span>
         <button type="button" id="err-retry" class="btn-ghost" hidden>Try again</button>
       </div>
       <div id="samples" class="samples" aria-label="Sample wallets"></div>
+    </section>
+
+    <section id="landing" class="landing">
+      <div class="yours" id="yours" hidden>
+        <div class="yours-head">
+          <h2>Your wallets</h2>
+          <button type="button" class="btn-ghost" id="yours-clear">Clear</button>
+        </div>
+        <div class="yours-grid" id="yours-grid"></div>
+      </div>
+      <div class="strip" id="strip" aria-label="Recorded results"><div class="strip-track" id="strip-track"></div></div>
+      <div class="built" aria-label="Built with">
+        <span class="built-lab">Built with</span>
+        <span>CoinGecko API</span><span>Solana</span><span>Jupiter</span><span>KyberSwap</span><span>Ethereum</span><span>15 more EVM chains</span>
+      </div>
     </section>
 
     <section id="result" class="result" aria-live="polite" hidden>
@@ -68,21 +98,8 @@
         <section class="block block-chunks" id="block-chunks" data-reveal="chunks">
           <div class="block-head" data-stagger="0">
             <h2>Sell in chunks</h2>
-            <div class="seg" role="group" aria-label="Selling pace">
-              <button type="button" data-pct="20" aria-pressed="false">Faster</button>
-              <button type="button" data-pct="10" aria-pressed="true">Balanced</button>
-              <button type="button" data-pct="5" aria-pressed="false">Safest</button>
-            </div>
           </div>
-          <div class="chunks-hero" data-stagger="1">
-            <div class="chunks-days" id="chunks-days">–</div>
-            <div class="chunks-keep">
-              <span class="keep-prefix">keep</span>
-              <span class="keep-val" id="chunks-keep">$0</span>
-            </div>
-          </div>
-          <div class="chunks-extra" id="chunks-extra" data-stagger="2"></div>
-          <div class="chunk-bars" id="chunk-bars" aria-hidden="true" data-stagger="3"></div>
+          <div id="cp-desktop" data-stagger="1"></div>
         </section>
 
         <section class="block block-coins" id="block-coins" data-reveal="coins">
@@ -120,5 +137,9 @@
   </footer>
 </div>
 <script src="app.js"></script>
+<script src="chunks.js"></script>
+<script src="extras.js"></script>
+<script src="coin.js"></script>
+<script src="typed.js"></script>
 </body>
 </html>
