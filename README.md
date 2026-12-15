@@ -5,7 +5,7 @@
 Built for the Superteam x CoinGecko **Long Tail** hackathon, Trading & Financial Markets track.
 
 * Live demo: https://wispy-real-worth.vercel.app
-* Demo video: VIDEO_URL
+* Demo video: https://youtu.be/31YTg_SUAXE
 * Source: https://github.com/musnica-blockchain/wispy-real-worth
 
 > Facts, never advice. The page never says what to buy or sell. Every number is an estimate from public market data; a real sale can pay more or less.
