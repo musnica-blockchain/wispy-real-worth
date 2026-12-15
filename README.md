@@ -4,7 +4,7 @@
 
 Built for the Superteam x CoinGecko **Long Tail** hackathon, Trading & Financial Markets track.
 
-* Live demo: LIVE_DEMO_URL
+* Live demo: https://wispy-real-worth.vercel.app
 * Demo video: VIDEO_URL
 * Source: https://github.com/musnica-blockchain/wispy-real-worth
 
@@ -73,7 +73,7 @@ node scripts/record.js
 
 * With a CoinGecko key, requests go to `https://pro-api.coingecko.com/api/v3` with the `x-cg-pro-api-key` header. The key lives only in the serverless functions; the browser never sees it. No secret is in this repository.
 * Without a key it falls back to the public GeckoTerminal API (about 30 requests a minute): slow, but the recorded demo wallets work.
-* Deploy on Vercel: `public/` is the static site, `api/*.js` are the functions (60 s limit). Set `COINGECKO_API_KEY` in the project environment.
+* Deploy on Vercel: `public/` is the static site, `api/*.js` are the functions (60 s limit); `server.js` is only the local dev server. Set `COINGECKO_API_KEY` in the project environment.
 
 ## How CoinGecko API is used
 

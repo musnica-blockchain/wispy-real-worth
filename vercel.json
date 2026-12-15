@@ -1,11 +1,30 @@
 {
-  "functions": { "api/*.js": { "maxDuration": 60 } },
+  "framework": null,
+  "buildCommand": null,
+  "installCommand": null,
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60
+    }
+  },
   "outputDirectory": "public",
   "headers": [
-    { "source": "/(.*)", "headers": [
-      { "key": "X-Content-Type-Options", "value": "nosniff" },
-      { "key": "Referrer-Policy", "value": "no-referrer" },
-      { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' https://coin-images.coingecko.com https://assets.coingecko.com https://assets.geckoterminal.com data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'" }
-    ] }
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; img-src 'self' https://coin-images.coingecko.com https://assets.coingecko.com https://assets.geckoterminal.com data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+        }
+      ]
+    }
   ]
 }
