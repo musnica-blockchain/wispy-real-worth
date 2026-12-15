@@ -70,7 +70,7 @@ test('desktop shows numbers, pace and sort switches, coin drawer, and clean copy
     assert.match(text, /Sell in chunks/);
     assert.match(text, /I accept losing at most/);
     assert.doesNotMatch(text, /Faster|Balanced|Safest/);
-    assert.match(text, /Data by CoinGecko/);
+    assert.match(text, /Data provided by CoinGecko/);
     assert.doesNotMatch(text, /% of daily volume|% of volume/i);
     assert.doesNotMatch(text, /!/);
 
