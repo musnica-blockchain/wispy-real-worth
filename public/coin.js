@@ -146,8 +146,8 @@ function renderCoin() {
       row.append(numBox('Exchanges', Math.round((100 * v.cexUsd) / tot) + '%', exNames), numBox('On-chain', Math.round((100 * v.dexUsd) / tot) + '%', ''));
     }
     const nf = t.networkFee;
-    row.append(numBox('Network fee', nf && nf.nowUsd != null ? usd(nf.nowUsd) : 'No data', '', nf && nf.nowUsd != null ? '' : 'muted'));
-    card.append(row);
+    if (nf && nf.nowUsd != null) row.append(numBox('Network fee', usd(nf.nowUsd), ''));
+    if (row.children.length) card.append(row);
     if (t.proof && t.proof.status === 'ok' && (h.network || 'solana') === 'solana') {
       const p = el('div', 'cp-line');
       p.append(el('span', null, 'Checked with Jupiter'), el('span', 'cp-mono', usd(t.proof.jupiterUsd)));
