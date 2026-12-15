@@ -1433,3 +1433,5 @@ body.coin-open { overflow: hidden; }
   .cp-chart svg { height: 150px; }
   .cp-chart-msg { padding: 56px 0; }
 }
+
+.foot-src { display: flex; flex-wrap: wrap; gap: 6px 20px; }
