@@ -1,5 +1,4 @@
 'use strict';
-// Plain browser script: no framework, no inline styles/HTML, talks only to /api/wallet, /api/token, and /samples/*.
 const $ = (id) => document.getElementById(id);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const CHAIN_LABELS = {
@@ -71,7 +70,6 @@ function savedLabel(iso) {
   return 'Saved ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()];
 }
 
-// ---- Number formatting ----
 function usd(n) {
   if (n == null || !Number.isFinite(n)) return '–';
   const a = Math.abs(n);
@@ -97,12 +95,28 @@ function lossPctFmt(n) {
   return n < 0.05 ? '0%' : '−' + pctFmt(n);
 }
 
+const MAX_SELL_DAYS = 3650;
+
+function durText(d) {
+  if (d <= 0) return 'Today';
+  if (d === 1) return '1 day';
+  if (d < 100) return d + ' days';
+  if (d < 730) { const m = Math.round(d / 30.4); return m + ' months'; }
+  const y = d / 365;
+  return (y >= 10 ? Math.round(y) : y.toFixed(1)) + ' years';
+}
+
+function durShort(d) {
+  if (d < 100) return String(d);
+  if (d < 730) return Math.round(d / 30.4) + 'mo';
+  const y = d / 365;
+  return (y >= 10 ? Math.round(y) : y.toFixed(1)) + 'y';
+}
+
 function daysText(days, hasPlan, isCashOnly) {
   if (isCashOnly) return '0 days';
   if (!hasPlan) return 'No data';
-  if (days > 90) return '90+ days';
-  if (days <= 1) return '1 day';
-  return days + ' days';
+  return durText(days);
 }
 
 function coinDaysCell(h, t) {
@@ -110,8 +124,7 @@ function coinDaysCell(h, t) {
   if (!t || !t.ok) return '–';
   const p = t.plan ? t.plan[String(state.pct)] : null;
   if (!p || !p.days) return '–';
-  if (p.days > 90) return '90+';
-  return String(p.days);
+  return durShort(p.days);
 }
 
 function coinDaysFull(h, t) {
@@ -119,11 +132,9 @@ function coinDaysFull(h, t) {
   if (!t || !t.ok) return '–';
   const p = t.plan ? t.plan[String(state.pct)] : null;
   if (!p || !p.days) return '–';
-  if (p.days > 90) return '90+ days';
-  return p.days <= 1 ? '1 day' : p.days + ' days';
+  return durText(p.days);
 }
 
-// ---- Stats & Sorting ----
 function computeStats(w = state.wallet, rows = state.rows, pct = state.pct) {
   const lookup = (h) => rows.get(rowKey(h)) || rows.get(h.mint) || null;
   let shown = 0;
@@ -160,18 +171,16 @@ function computeStats(w = state.wallet, rows = state.rows, pct = state.pct) {
         hasPlan = true;
         spans.push({ days: p.days, usd: t.shown });
       }
-      if (p && p.days > 0 && p.days <= 90) {
+      if (p && p.days > 0 && p.days <= MAX_SELL_DAYS) {
         keep += p.chunkedRealUsd != null ? p.chunkedRealUsd : t.real;
         realSellable += t.real;
       } else {
-        stuck += t.shown; // needs more than 90 days (or has no volume): cannot really be sold
+        stuck += t.shown;
       }
     }
   }
 
-  // Days to sell everything that CAN be sold (<= 90 days); coins that would take longer are shown apart as "stuck".
-  // Value-weighted: the day by which 95% of the sellable value is sold (a $100 coin must not set the answer).
-  const sellable = spans.filter((x) => x.days <= 90).sort((x, y) => x.days - y.days);
+  const sellable = spans.filter((x) => x.days <= MAX_SELL_DAYS).sort((x, y) => x.days - y.days);
   const sellTotal = sellable.reduce((n, x) => n + x.usd, 0);
   let acc = 0;
   for (const x of sellable) { acc += x.usd; maxDays = x.days; if (acc >= 0.95 * sellTotal) break; }
@@ -233,11 +242,9 @@ function sortedHoldings() {
   return rows;
 }
 
-// ---- Logo helper ----
 function makeLogo(h) {
   const text = (h.symbol || h.name || '?').trim();
   const letter = /^\d+$/.test(text) ? text.slice(0, 2) : text.slice(0, 1).toUpperCase();
-  // no logo anywhere (new or junk coins): a coloured circle, the colour comes from the coin so it stays the same every time
   const fallback = () => {
     const ph = el('span', 'coin-ph', letter);
     let hue = 0;
@@ -260,23 +267,17 @@ function makeLogo(h) {
   return fallback();
 }
 
-// ---- Motion helpers ----
 function clearObservers() {
   for (const ob of state.observers) ob.disconnect();
   state.observers = [];
 }
 
-// ---- Fit text: a number never overlaps its neighbour or runs off its box ----
-// Every number element below keeps a single line (CSS: white-space nowrap, min-width 0). Its box is as wide as the layout allows;
-// when the text is wider than the box, the font shrinks to fit (never below FIT_MIN px). A node carrying data-fit="<final text>"
-// (set during count-up) is measured with that final text, so the size never jumps while the digits roll.
 const FIT_SEL = '.cp-big, .stat-value, .chunks-days, .keep-val, .cell-num, .m-stat-val, .m-chunks-days, .m-top-real, .m-coin-cell-val, .m-coin-extra .v, .detail-v';
 const FIT_MIN = 9;
 
 function fitNodes(nodes) {
   const list = nodes.filter((n) => n.isConnected && n.offsetParent !== null);
   for (const n of list) n.style.removeProperty('font-size');
-  // numbers that are still counting are measured with their final text (all of them, so neighbours get the right room)
   const rolling = [...document.querySelectorAll('[data-fit]')].map((n) => ({ n, text: n.textContent }));
   for (const r of rolling) r.n.textContent = r.n.dataset.fit;
   const plan = list.map((n) => ({ n, base: parseFloat(getComputedStyle(n).fontSize) || 16, cw: n.clientWidth, sw: n.scrollWidth }));
@@ -288,7 +289,6 @@ function fitNodes(nodes) {
       shrunk.push({ n: m.n, base: m.base, size });
     }
   }
-  // font metrics are not perfectly linear: check again and shave a little where it still overflows
   for (const x of shrunk) {
     let guard = 0;
     while (x.n.scrollWidth > x.n.clientWidth + 0.5 && x.size > FIT_MIN && guard++ < 8) {
@@ -305,7 +305,6 @@ function fitAll() {
   if (grid) grid.classList.remove('stack');
   const nodes = [...document.querySelectorAll(FIT_SEL)];
   const shrunk = fitNodes(nodes);
-  // the three big numbers share one row; when a long value had to shrink a lot, stack them so each gets the full width
   if (grid && shrunk.some((x) => grid.contains(x.n) && x.size < x.base * 0.72)) {
     grid.classList.add('stack');
     fitNodes([...grid.querySelectorAll(FIT_SEL)]);
@@ -319,7 +318,6 @@ function queueFit() {
   requestAnimationFrame(() => { fitQueued = false; fitAll(); });
 }
 
-// Set a number's text and fit it (no animation).
 function setNum(node, text) {
   if (!node) return;
   delete node.dataset.fit;
@@ -381,7 +379,6 @@ function setWorthBar(barEl, keepEl, lossEl, stats, animate, runId) {
   }, 1260, runId);
 }
 
-// ---- Desktop Rendering ----
 function renderMetaBar(stats) {
   $('meta-addr').textContent = shortAddr(state.address);
   $('meta-addr').title = state.address;
@@ -450,18 +447,15 @@ function renderCoinsDesktop() {
     row.type = 'button';
     row.addEventListener('click', () => openCoin(h));
 
-    // Coin cell
     const idCell = el('span', 'coin-id');
     idCell.append(makeLogo(h), el('span', 'coin-sym', h.symbol || h.name || 'Unknown'));
     const chain = chainLabel(h);
     if (chain) idCell.append(el('span', 'chain-tag', chain));
     row.append(idCell);
 
-    // Wallet shows
     const shownVal = t && t.ok ? t.shown : h.shown;
     row.append(el('span', 'cell-num', usd(shownVal)));
 
-    // Really worth / You lose / Days
     if (h.kind === 'cash') {
       row.append(
         el('span', 'cell-num', usd(h.shown)),
@@ -481,7 +475,7 @@ function renderCoinsDesktop() {
       );
     } else {
       row.append(
-        el('span', 'cell-nodata', 'No data'),
+        el('span', 'cell-nodata', h.check ? 'No data' : h.shown < 1 ? 'Under $1' : 'Not checked'),
         el('span', 'cell-num muted', '–'),
         el('span', 'cell-num muted', '–')
       );
@@ -491,7 +485,6 @@ function renderCoinsDesktop() {
 
     item.append(row);
 
-    // Retry bar for failed live coin check (sibling, never nested in button)
     if (t && t.__error) {
       const rbar = el('div', 'coin-retry-bar');
       const rbtn = el('button', 'btn-ghost', 'Try again');
@@ -510,7 +503,6 @@ function renderCoinsDesktop() {
   }
 }
 
-// ---- Mobile Swipe Deck Rendering ----
 function makeMobileSortSwitch() {
   const seg = el('div', 'seg m-sort');
   seg.setAttribute('role', 'group');
@@ -587,7 +579,6 @@ function renderMobileDeck(stats, fresh) {
   const top5 = sortedHoldings().slice(0, 5);
   const cards = [];
 
-  // Card 1: Three numbers + bar
   const c1 = el('article', 'deck-card');
   c1.dataset.cardIndex = '0';
   c1.dataset.cardKind = 'summary';
@@ -651,7 +642,6 @@ function renderMobileDeck(stats, fresh) {
   }
   cards.push({ el: c1, label: 'Wallet worth' });
 
-  // Card 2: Sell in chunks
   const c2 = el('article', 'deck-card');
   c2.dataset.cardIndex = '1';
   c2.dataset.cardKind = 'chunks';
@@ -661,7 +651,6 @@ function renderMobileDeck(stats, fresh) {
   c2.append(c2Head, cpMake());
   cards.push({ el: c2, label: 'Sell in chunks' });
 
-  // Card 3: Top coins (max 5 compact rows)
   const c3 = el('article', 'deck-card');
   c3.dataset.cardIndex = '2';
   c3.dataset.cardKind = 'top';
@@ -694,7 +683,7 @@ function renderMobileDeck(stats, fresh) {
         el('span', 'm-top-loss' + (hasLoss ? '' : ' muted'), lossPctFmt(t.haircutPct))
       );
     } else {
-      r.append(el('span', 'm-top-real muted', 'No data'), el('span', 'm-top-loss muted', '–'));
+      r.append(el('span', 'm-top-real muted', h.check ? 'No data' : h.shown < 1 ? 'Under $1' : 'Not checked'), el('span', 'm-top-loss muted', '–'));
     }
 
     r.addEventListener('click', () => openCoin(h));
@@ -703,7 +692,6 @@ function renderMobileDeck(stats, fresh) {
   c3.append(topList);
   cards.push({ el: c3, label: 'Top coins' });
 
-  // Cards 4..N: One card per top-5 coin
   top5.forEach((h, idx) => {
     const t = tokenFor(h);
     const cardIdx = 3 + idx;
@@ -801,12 +789,10 @@ function renderMobileDeck(stats, fresh) {
   }
 }
 
-// ---- Observers ----
 function setupObservers(stats) {
   clearObservers();
   const runId = state.run;
 
-  // Desktop scroll reveal (>= 40% in view, capped for tall blocks)
   const blocks = [
     { el: $('block-summary'), key: 'summary' },
     { el: $('block-chunks'), key: 'chunks' },
@@ -850,7 +836,6 @@ function setupObservers(stats) {
     applyChunksDesktop();
   }
 
-  // Mobile deck card observer (>= 60% visible in deck)
   const deck = $('deck');
   if (isMobile() && deck && 'IntersectionObserver' in window) {
     const ob = new IntersectionObserver((entries) => {
@@ -870,7 +855,6 @@ function setupObservers(stats) {
   }
 }
 
-// ---- Master Render ----
 function renderAll(fresh) {
   if (!state.wallet) return;
   const stats = computeStats();
@@ -895,12 +879,10 @@ function renderAll(fresh) {
   if (fresh) {
     setupObservers(stats);
   } else if (isMobile()) {
-    // Re-attach deck observer after DOM rebuild without resetting revealedCards
     setupObservers(stats);
   }
 }
 
-// ---- Controls ----
 function syncControls() {
   for (const b of document.querySelectorAll('[data-sort]')) {
     b.setAttribute('aria-pressed', String(b.dataset.sort === state.sort));
@@ -921,7 +903,6 @@ function setSort(sort) {
   if (isMobile()) setupObservers(stats);
 }
 
-// ---- Errors ----
 function showError(msg, retryFn) {
   const row = $('err-row');
   const txt = $('err');
@@ -944,7 +925,6 @@ function showError(msg, retryFn) {
   row.hidden = false;
 }
 
-// The server decides what is a valid address and says why; the page shows that text as it is.
 function mapError(err) {
   if (!err) return { msg: 'Could not reach the server. Try again.', retry: true };
   if (err.code === 'EMPTY') return { msg: 'No coins found', retry: false };
@@ -954,11 +934,10 @@ function mapError(err) {
   return { msg: 'Could not reach the server. Try again.', retry: true };
 }
 
-// ---- Data Loading ----
 async function api(url) {
   const res = await fetch(url);
   let body = {};
-  try { body = await res.json(); } catch (e) { /* non-JSON */ }
+  try { body = await res.json(); } catch (e) { }
   if (!res.ok) {
     const e = new Error(typeof body.error === 'string' && body.error ? body.error : 'CoinGecko is busy');
     e.status = res.status;
@@ -1037,7 +1016,7 @@ async function loadSample(s, push = true) {
   showError('');
   let rec = null;
   rec = RECS[s.address] || null;
-  if (!rec) try { rec = await api('/samples/' + s.address + '.json'); } catch (e) { /* fall back to live */ }
+  if (!rec) try { rec = await api('/samples/' + s.address + '.json'); } catch (e) { }
   if (!rec || !rec.wallet) return loadWallet(s.address, push);
   state.run++;
   state.rows = new Map(Object.entries(rec.tokens || {}));
@@ -1099,7 +1078,6 @@ async function loadWallet(address, push = true) {
   }
 }
 
-// ---- Events & Init ----
 for (const b of document.querySelectorAll('#desktop-view [data-sort]')) {
   b.addEventListener('click', () => setSort(b.dataset.sort));
 }
@@ -1142,7 +1120,6 @@ function fromUrl() {
 
 window.addEventListener('popstate', fromUrl);
 
-// Tapping the logo goes back to the start page.
 $('home-link').addEventListener('click', (e) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();

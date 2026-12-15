@@ -1,10 +1,9 @@
 'use strict';
-// Browser check: huge injected values never overlap or overflow (320-1920 px, plus a phone showing the 980 px desktop site).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const demo = require('./demoServer');
 let chromium = null;
-try { ({ chromium } = require('playwright-core')); } catch (e) { /* optional dev dependency */ }
+try { ({ chromium } = require('playwright-core')); } catch (e) { }
 const skip = !chromium || !demo.has() || !demo.chromeExe() ? 'needs playwright-core, Chromium and recorded answers' : false;
 const MONEY = ['shown', 'real', 'liquidity', 'volume24', 'volume7', 'perDayUsd', 'chunkedRealUsd', 'savedUsd'];
 

@@ -1,9 +1,8 @@
 'use strict';
-// Local dev server: static files from /public plus the two api functions. `npm run dev`
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-try { for (const l of fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split('\n')) { const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/); if (m && m[2] && !(m[1] in process.env)) process.env[m[1]] = m[2]; } } catch (e) { /* no .env is fine */ }
+try { for (const l of fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split('\n')) { const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/); if (m && m[2] && !(m[1] in process.env)) process.env[m[1]] = m[2]; } } catch (e) { }
 const wallet = require('./api/wallet');
 const token = require('./api/token');
 const search = require('./api/search');

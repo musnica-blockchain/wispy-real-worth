@@ -1,13 +1,11 @@
 'use strict';
-// Snapshot collector: per token, CoinGecko on-chain data (pools, trades) + live Jupiter quotes taken within seconds.
-// Gecko calls paced by lib/gecko.js (public API 2.3 s gap), Jupiter <= 1 request/s. Output: .work/snap/<symbol>.json
 const fs = require('fs');
 const path = require('path');
 const { makeClient } = require('./lib/gecko');
 const ROOT = path.resolve(__dirname, '..');
 const SNAP = path.join(ROOT, '.work', process.env.SNAP_DIR || 'snap');
 fs.mkdirSync(SNAP, { recursive: true });
-const g = makeClient({ diskDir: '', minGapMs: 3500, backoffMs: 10000 }); // no disk cache: snapshot must be live
+const g = makeClient({ diskDir: '', minGapMs: 3500, backoffMs: 10000 });
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const disc = require(path.join(ROOT, '.work', 'discovered.json'));
@@ -58,7 +56,6 @@ async function jup(mint, amountRaw) {
       const ta = tk.data.attributes;
       const pl = await g.get('/networks/solana/tokens/' + addr + '/pools?page=1');
       const pools = (pl.data || []).map((d) => ({ dex: d.relationships.dex.data.id, quote: d.relationships.quote_token.data.id.replace('solana_', ''), base: d.relationships.base_token.data.id.replace('solana_', ''), ...d.attributes }));
-      // keep pools where our token is the base or quote
       const mine = pools.filter((p) => p.base === addr || p.quote === addr).sort((a, b) => +b.reserve_in_usd - +a.reserve_in_usd);
       const T = mine.reduce((s, p) => s + (+p.reserve_in_usd || 0), 0);
       const price = +ta.price_usd; const dec = +ta.decimals;
@@ -73,7 +70,7 @@ async function jup(mint, amountRaw) {
       }
       const probeUsd = 3; const pa = BigInt(Math.floor((probeUsd / price) * 10 ** dec));
       const probe = pa > 0n ? await jup(addr, pa.toString()) : null;
-      const trades = {}; // fetched AFTER the quotes so pool prices and quotes are as close in time as possible
+      const trades = {};
       for (const p of mine.slice(0, 3)) {
         const t = await g.get('/networks/solana/pools/' + p.address + '/trades');
         trades[p.address] = (t.data || []).map((d) => d.attributes);

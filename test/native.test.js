@@ -1,5 +1,4 @@
 'use strict';
-// Bitcoin / Tron / TON / Sui / Hyperliquid addresses, manual lists, coin search and the exchange-only token path. All fetches are mocked.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const N = require('../lib/networks');
@@ -16,10 +15,10 @@ const EVM = '0xfefefefefefefefefefefefefefefefefefefefe';
 const flip = (a) => a.slice(0, -1) + (a.slice(-1) === 'q' ? 'p' : 'q');
 
 test('every address type validates, with real checksums', () => {
-  assert.equal(N.chainOf(BTC[0]), 'bitcoin');   // bech32 (bc1q)
-  assert.equal(N.chainOf(BTC[1]), 'bitcoin');   // bech32m (bc1p taproot)
-  assert.equal(N.chainOf(BTC[2]), 'bitcoin');   // P2PKH
-  assert.equal(N.chainOf(BTC[3]), 'bitcoin');   // P2SH
+  assert.equal(N.chainOf(BTC[0]), 'bitcoin');
+  assert.equal(N.chainOf(BTC[1]), 'bitcoin');
+  assert.equal(N.chainOf(BTC[2]), 'bitcoin');
+  assert.equal(N.chainOf(BTC[3]), 'bitcoin');
   assert.equal(N.chainOf(BTC[0].toUpperCase()), 'bitcoin');
   assert.equal(N.chainOf(TRON), 'tron');
   assert.equal(N.chainOf(TON_F), 'ton');
@@ -31,11 +30,11 @@ test('every address type validates, with real checksums', () => {
 
 test('bad checksums, mixed case, wrong type and wrong length are refused', () => {
   const bad = [
-    BTC[0].slice(0, -1) + (BTC[0].endsWith('2') ? '3' : '2'),  // bech32 checksum broken
-    BTC[1].slice(0, -1) + (BTC[1].endsWith('8') ? '9' : '8'),  // bech32m checksum broken
-    BTC[0].slice(0, 10) + BTC[0].slice(10, 11).toUpperCase() + BTC[0].slice(11), // mixed case
-    BTC[2].slice(0, -1) + 'b', BTC[3].slice(0, -1) + 'b',      // base58check broken
-    'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx',              // testnet
+    BTC[0].slice(0, -1) + (BTC[0].endsWith('2') ? '3' : '2'),
+    BTC[1].slice(0, -1) + (BTC[1].endsWith('8') ? '9' : '8'),
+    BTC[0].slice(0, 10) + BTC[0].slice(10, 11).toUpperCase() + BTC[0].slice(11),
+    BTC[2].slice(0, -1) + 'b', BTC[3].slice(0, -1) + 'b',
+    'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx',
     TRON.slice(0, -1) + 'A', 'T' + TRON.slice(1, 20),
     TON_F.slice(0, -1) + 'A', TON_F.slice(0, 47), '0:83dfd552',
     '0x' + '1'.repeat(63), '0x' + 'g'.repeat(64),
@@ -43,7 +42,7 @@ test('bad checksums, mixed case, wrong type and wrong length are refused', () =>
   for (const a of bad) assert.notEqual(['bitcoin', 'tron', 'ton', 'sui'].includes(N.chainOf(a)), true, a);
   assert.equal(N.isBitcoinAddress(BTC[0].slice(0, -1) + 'x'), false);
   assert.equal(N.isTronAddress('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6x'), false);
-  assert.equal(N.isTonAddress('UQ' + TON_F.slice(2)), false); // changed bytes, CRC no longer matches
+  assert.equal(N.isTonAddress('UQ' + TON_F.slice(2)), false);
   assert.equal(N.isSuiAddress('0x' + 'a'.repeat(40)), false);
   assert.equal(N.chainOf(''), null);
   assert.equal(N.chainOf(null), null);
@@ -57,10 +56,9 @@ test('manual list: parse rules', () => {
   assert.equal(parseAmount('0'), null);
   assert.equal(parseAmount('x'), null);
   assert.equal(btcVbytes(1), 11 + 62 + 68);
-  assert.equal(btcVbytes(100000), 11 + 62 + 6800); // capped at 100 inputs
+  assert.equal(btcVbytes(100000), 11 + 62 + 6800);
 });
 
-// ---- mocked fetch for the chain readers and CoinGecko ----
 const jres = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 function fakeFetch(log = []) {
   return async (url, init) => {
@@ -92,12 +90,12 @@ test('each chain reader turns the public answer into holdings with image and Coi
   assert.equal(w.holdings[0].mint, 'bitcoin'); assert.equal(w.holdings[0].amount, 1.5); assert.equal(w.holdings[0].shown, 150000);
   assert.equal(w.meta.utxos, 2); assert.ok(w.holdings[0].image);
   w = await n.wallet('tron', TRON);
-  assert.deepEqual(w.holdings.map((h) => [h.symbol, h.kind, h.shown]).sort(), [['TET', 'cash', 5], ['TRO', 'coin', 0.625]]); // USDT at $1, 1 other token counted
+  assert.deepEqual(w.holdings.map((h) => [h.symbol, h.kind, h.shown]).sort(), [['TET', 'cash', 5], ['TRO', 'coin', 0.625]]);
   assert.equal(w.counts.unpriced, 1);
   w = await n.wallet('ton', TON_F); assert.equal(w.holdings[0].amount, 3);
   w = await n.wallet('sui', SUI); assert.equal(w.holdings[0].amount, 4); assert.equal(w.counts.unpriced, 1);
   w = await n.wallet('hyperliquid', EVM);
-  assert.deepEqual(w.holdings.map((h) => [h.mint, h.amount]).sort(), [['hyperliquid', 2], ['usd-coin', 25.5]]); // spot USDC + perps account value
+  assert.deepEqual(w.holdings.map((h) => [h.mint, h.amount]).sort(), [['hyperliquid', 2], ['usd-coin', 25.5]]);
   assert.equal(w.holdings.find((h) => h.mint === 'usd-coin').kind, 'cash');
   assert.ok(log.every((l) => !/key/i.test(l)));
 });
@@ -123,7 +121,7 @@ function handlers(venues = pickVenues([tk('A', 2e6), tk('B', 3e6), tk('C', 1e6)]
 test('wallet endpoint: bitcoin, tron, ton, sui and a bad address', async () => {
   const h = handlers();
   let r = await h.wallet(BTC[1], 'a'); assert.equal(r.status, 200); assert.equal(r.body.chain, 'bitcoin');
-  assert.equal(r.body.holdings[0].utxos, 2); assert.equal(r.body.holdings[0].feeVbytes, 11 + 62 + 2 * 68); // taproot input counted as 68 vB
+  assert.equal(r.body.holdings[0].utxos, 2); assert.equal(r.body.holdings[0].feeVbytes, 11 + 62 + 2 * 68);
   assert.equal(r.body.holdings[0].network, 'bitcoin'); assert.ok(r.body.holdings[0].image);
   for (const [a, c] of [[TRON, 'tron'], [TON_F, 'ton'], [SUI, 'sui']]) { r = await h.wallet(a, 'a'); assert.equal(r.status, 200); assert.equal(r.body.chain, c); assert.ok(r.body.holdings.length); assert.ok(r.body.holdings.every((x) => x.network === c && 'image' in x)); }
   r = await h.wallet(flip(BTC[0]), 'a'); assert.equal(r.status, 400); assert.match(r.body.error, /Not a wallet address/);
@@ -144,10 +142,10 @@ test('token endpoint on exchange-only networks: real below shown, fee from the c
   const man = await h.token('ethereum', '', '', 'a', 'manual', { amount: '3' }); assert.equal(man.body.networkFee, null); assert.equal(man.body.ok, true);
 });
 
-test('no exchange order book: ok false with No data, never a made-up number', async () => {
+test('no exchange order book and no reported volume: answered as nothing to sell into, not as missing data', async () => {
   const h = handlers([]);
   const r = await h.token('bitcoin', '', '', 'a', 'bitcoin', { amount: '1' });
-  assert.equal(r.status, 200); assert.equal(r.body.ok, false); assert.match(r.body.reason, /No data/);
+  assert.equal(r.status, 200); assert.equal(r.body.ok, true); assert.equal(r.body.estimated, true); assert.equal(r.body.real, 0); assert.equal(r.body.why.canSell, 'none');
 });
 
 test('search and manual endpoints', async () => {

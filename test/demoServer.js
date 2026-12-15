@@ -1,12 +1,9 @@
 'use strict';
-// Serves public/ plus /api/wallet and /api/token from REAL recorded answers (public/samples, made by scripts/record.js).
-// Used for the screenshots and the browser layout test, so neither needs API quota.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', 'public');
 const dir = path.join(root, 'samples');
-// the first recorded sample (public/samples/<address>.json, made by scripts/record.js) stands in for the live api
 const { SAMPLES } = require('../lib/samples');
 const file = () => { const s = SAMPLES.find((x) => fs.existsSync(path.join(dir, x.address + '.json'))); return s ? s.address + '.json' : null; };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };

@@ -1,7 +1,6 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-// Real saved CoinGecko + Jupiter snapshots from the spike (11 Dec 2026): token, pools, trades and live quotes.
 const FIX = path.join(__dirname, '..', 'spike', 'fixtures');
 const snap = (run, sym) => JSON.parse(fs.readFileSync(path.join(FIX, run, sym + '.json'), 'utf8'));
 const allSnaps = () => ['run1', 'run2'].flatMap((run) => fs.readdirSync(path.join(FIX, run)).filter((f) => f.endsWith('.json')).map((f) => ({ run, ...snap(run, f.replace(/\.json$/, '')) })));
@@ -9,7 +8,6 @@ const allSnaps = () => ['run1', 'run2'].flatMap((run) => fs.readdirSync(path.joi
 const attrs = (s) => ({ address: s.addr, name: s.token.symbol + ' coin', symbol: s.token.symbol, decimals: s.token.decimals, image_url: null, price_usd: s.token.price_usd, total_reserve_in_usd: s.token.total_reserve_in_usd, volume_usd: { h24: String(s.pools.reduce((a, p) => a + (+(p.volume_usd && p.volume_usd.h24) || 0), 0)) } });
 const poolData = (p) => ({ relationships: { dex: { data: { id: p.dex } }, base_token: { data: { id: 'solana_' + p.base } }, quote_token: { data: { id: 'solana_' + p.quote } } }, attributes: { address: p.address, name: p.name, base_token_price_usd: p.base_token_price_usd, quote_token_price_usd: p.quote_token_price_usd, base_token_price_native_currency: p.base_token_price_native_currency, quote_token_price_native_currency: p.quote_token_price_native_currency, reserve_in_usd: p.reserve_in_usd, volume_usd: p.volume_usd } });
 
-// A fake CoinGecko client that answers from saved snapshots and records every call.
 function fakeGecko(snaps) {
   const calls = [];
   const bySym = new Map(snaps.map((s) => [s.addr, s]));
@@ -27,7 +25,6 @@ function fakeGecko(snaps) {
     },
   };
 }
-// A fake Jupiter that returns the live quote saved in the snapshot for the first sale size.
 function fakeJup(snaps) {
   const calls = [];
   return { calls, async quote(mint, raw) {

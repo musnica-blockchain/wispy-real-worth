@@ -1,11 +1,7 @@
 'use strict';
-// Records REAL answers of the real handlers (live CoinGecko, Solana RPC and Jupiter) for the public sample wallets (lib/samples.js)
-// into public/samples/<address>.json. The app shows them instantly when someone clicks a sample (labelled "recorded"), the README
-// screenshots and the browser tests use them, and none of that needs API quota. Slow on the public CoinGecko tier (minutes per
-// wallet); fast with a key.   node scripts/record.js [sample id or address ...]   (default: all samples)
 const fs = require('fs');
 const path = require('path');
-try { process.loadEnvFile(path.join(__dirname, '..', '.env')); } catch (e) { /* optional */ }
+try { process.loadEnvFile(path.join(__dirname, '..', '.env')); } catch (e) { }
 const { makeHandlers } = require('../lib/handlers');
 const { SAMPLES } = require('../lib/samples');
 const out = path.join(__dirname, '..', 'public', 'samples');
@@ -22,7 +18,7 @@ async function record(h, s) {
       const x = queue[i++]; const t0 = Date.now();
       const o = { amount: String(x.amount), vbytes: x.feeVbytes ? String(x.feeVbytes) : '' };
       let r = await h.token(x.mint, x.raw, x.decimals, 'rec', x.network || 'solana', o);
-      if (r.status !== 200) r = await h.token(x.mint, x.raw, x.decimals, 'rec', x.network || 'solana', o); // one more try
+      if (r.status !== 200) r = await h.token(x.mint, x.raw, x.decimals, 'rec', x.network || 'solana', o);
       tokens[x.mint] = r.status === 200 ? r.body : { __error: 'recording failed: ' + r.status };
       console.log(s.id, x.symbol, r.status, ((Date.now() - t0) / 1000).toFixed(0) + 's', r.body.ok ? Math.round(r.body.real) + ' / ' + Math.round(r.body.shown) : r.body.reason || r.body.error);
     }

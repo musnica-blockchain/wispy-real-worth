@@ -1,10 +1,9 @@
 'use strict';
-// Browser check (Playwright + the real recorded answers): no page sideways scroll and nothing clipped from 360 px to 1920 px.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const demo = require('./demoServer');
 let chromium = null;
-try { ({ chromium } = require('playwright-core')); } catch (e) { /* optional dev dependency */ }
+try { ({ chromium } = require('playwright-core')); } catch (e) { }
 const skip = !chromium || !demo.has() || !demo.chromeExe() ? 'needs playwright-core, Chromium and recorded answers (npm install; node scripts/record.js)' : false;
 
 test('layout 360-1920: no horizontal page overflow, blocks and swipe deck fit', { skip }, async () => {
@@ -83,7 +82,6 @@ test('desktop shows numbers, pace and sort switches, coin drawer, and clean copy
     await page.click('#desktop-view [data-sort="trapped"]');
     assert.equal(await page.getAttribute('#desktop-view [data-sort="trapped"]', 'aria-pressed'), 'true');
 
-    // Click a coin row: the coin page opens with the numbers, then closes on Escape
     await page.locator('#coins-list button.coin-row').first().click();
     await page.waitForSelector('#coinpg:not([hidden]) .cp-nums');
     const pgText = await page.locator('#coinpg').innerText();
@@ -93,11 +91,10 @@ test('desktop shows numbers, pace and sort switches, coin drawer, and clean copy
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#coinpg').isHidden(), true);
 
-    // Any text is sent to the server; its error text is shown as it is
     await page.fill('#addr', 'not-a-wallet');
     await page.click('#btn');
     await page.waitForFunction(() => document.getElementById('err').innerText.trim() !== '');
-    assert.equal(await page.locator('#err').innerText(), 'Paste a Solana wallet address (32 to 44 letters and numbers).'); // the server's own text
+    assert.equal(await page.locator('#err').innerText(), 'Paste a Solana wallet address (32 to 44 letters and numbers).');
 
     assert.equal(errors.length, 0, errors.join('; '));
   } finally { await browser.close(); d.server.close(); }
@@ -140,13 +137,11 @@ test('phone swipe deck and recorded sample pill + refresh work cleanly', { skip 
     assert.equal(m.cards, m.dots, 'one dot per card');
     assert.ok(m.cards >= 4, 'at least 4 cards in deck');
 
-    // Click dot 2 and check deck scrolls
     await page.locator('#deck-dots .deck-dot').nth(1).click();
     await page.waitForTimeout(450);
     const scrollLeft = await page.evaluate(() => document.getElementById('deck').scrollLeft);
     assert.ok(scrollLeft > 200, 'clicking dot scrolls swipe deck');
 
-    // Refresh button triggers live API call
     await page.locator('#deck [data-refresh]').click();
     await page.waitForFunction(() => !document.querySelector('#deck [data-refresh]'));
     assert.ok(calls.some((u) => u.includes('/api/wallet')), 'refresh calls the live api');

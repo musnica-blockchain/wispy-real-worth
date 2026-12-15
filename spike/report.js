@@ -1,6 +1,4 @@
 'use strict';
-// Builds spike/results.json + .work/table.md from the two snapshot runs
-// (.work/snap = run 1, used for development; .work/snap2 = run 2, fresh tokens, parameters frozen = out-of-sample).
 const fs = require('fs');
 const path = require('path');
 const { run } = require('./evaluate');

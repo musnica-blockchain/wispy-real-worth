@@ -1,4 +1,3 @@
-/* Fonts: Newsreader + JetBrains Mono, SIL OFL 1.1, self-hosted. */
 @font-face {
   font-family: 'Newsreader';
   font-style: normal;
@@ -76,11 +75,9 @@ button {
   padding: 0 28px 64px;
 }
 
-/* No scrollbars anywhere (the page and panels still scroll with wheel, touch and keys) */
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-/* Header */
 a.home { display: flex; align-items: baseline; gap: 10px; color: inherit; text-decoration: none; }
 a.home:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 4px; border-radius: 4px; }
 header.top {
@@ -109,7 +106,6 @@ header.top .by {
   color: var(--muted);
 }
 
-/* Hero */
 .hero {
   padding: 44px 0 0;
 }
@@ -203,7 +199,6 @@ form.go button:disabled {
   border-color: var(--cinnabar);
 }
 
-/* Shared buttons & pills */
 .btn-ghost {
   background: transparent;
   border: 1px solid var(--line);
@@ -236,7 +231,6 @@ form.go button:disabled {
   color: var(--muted);
 }
 
-/* Desktop Result Layout */
 .result {
   margin-top: 44px;
 }
@@ -269,7 +263,6 @@ form.go button:disabled {
   color: var(--muted);
 }
 
-/* Editorial Blocks */
 .block {
   padding: 44px 0 8px;
 }
@@ -296,7 +289,6 @@ form.go button:disabled {
   color: var(--text);
 }
 
-/* Segmented controls */
 .seg {
   display: inline-flex;
   background: var(--surface);
@@ -327,7 +319,6 @@ form.go button:disabled {
   color: var(--text);
 }
 
-/* Block 3: Three huge numbers + bar */
 .summary-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1.05fr);
@@ -364,7 +355,6 @@ form.go button:disabled {
   flex: none;
 }
 
-/* Numbers stay on one line inside their box; app.js shrinks the font when the text is wider than the box (fitAll). */
 .stat-value,
 .chunks-days,
 .keep-val,
@@ -384,7 +374,6 @@ form.go button:disabled {
   flex: 0 1 auto;
 }
 
-/* very long values: the three big numbers stack, each with the full width */
 .summary-grid.stack {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -434,7 +423,6 @@ form.go button:disabled {
   transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Block 4: Sell in chunks */
 .chunks-hero {
   display: flex;
   flex-wrap: wrap;
@@ -531,7 +519,6 @@ form.go button:disabled {
   opacity: 1;
 }
 
-/* Block 5: Coins table */
 .coins-head {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr)) 64px 20px;
@@ -710,7 +697,6 @@ button.coin-row[aria-expanded="true"] {
   color: var(--cinnabar);
 }
 
-/* Flat skeleton (no gradient) */
 .skel {
   display: inline-block;
   width: 72px;
@@ -726,7 +712,6 @@ button.coin-row[aria-expanded="true"] {
   50% { opacity: 0.9; }
 }
 
-/* Scroll reveal motion */
 .block.will-reveal [data-stagger] {
   opacity: 0;
   transform: translateY(12px);
@@ -743,7 +728,6 @@ button.coin-row[aria-expanded="true"] {
 .block.revealed [data-stagger="2"] { transition-delay: 120ms; }
 .block.revealed [data-stagger="3"] { transition-delay: 180ms; }
 
-/* Footer */
 .foot {
   display: flex;
   align-items: center;
@@ -756,7 +740,6 @@ button.coin-row[aria-expanded="true"] {
   color: var(--muted);
 }
 
-/* Phone swipe deck (< 640px) */
 @media (max-width: 639px) {
   .wrap {
     padding: 0 16px 40px;
@@ -1032,7 +1015,6 @@ button.coin-row[aria-expanded="true"] {
     margin-left: 5px;
   }
 
-  /* Card 3: Top coins compact rows */
   .m-top-list {
     display: flex;
     flex-direction: column;
@@ -1105,7 +1087,6 @@ button.coin-row[aria-expanded="true"] {
     font-weight: 400;
   }
 
-  /* Cards 4..N: Coin detail cards */
   .m-coin-head {
     display: flex;
     align-items: center;
@@ -1192,7 +1173,6 @@ button.coin-row[aria-expanded="true"] {
     color: var(--text);
   }
 
-  /* Dots */
   .deck-dots {
     display: flex;
     align-items: center;
@@ -1231,7 +1211,6 @@ button.coin-row[aria-expanded="true"] {
   }
 }
 
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .block.will-reveal [data-stagger],
   .block.revealed [data-stagger] {
@@ -1263,7 +1242,6 @@ button.coin-row[aria-expanded="true"] {
 
 .chunks-stuck { color: var(--cinnabar); margin-left: 14px; white-space: nowrap; }
 
-/* Tablet widths: the coin table gives the numbers more room */
 @media (min-width: 640px) and (max-width: 899px) {
   .coins-head,
   .coin-row {
@@ -1276,7 +1254,6 @@ button.coin-row[aria-expanded="true"] {
   }
 }
 
-/* ---- Input row, connect menu ---- */
 .gowrap { position: relative; }
 form.go { flex-wrap: wrap; }
 form.go input { flex: 1 1 280px; }
@@ -1302,7 +1279,6 @@ form.go .btn-connect:hover { border-color: var(--muted); }
   form.go button { flex: 1 1 0; }
 }
 
-/* ---- Sample tiles ---- */
 .samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-top: 18px; }
 .tile, .samples .tile {
   display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-width: 0; padding: 14px 16px; min-height: 0;
@@ -1321,7 +1297,6 @@ form.go .btn-connect:hover { border-color: var(--muted); }
 .tile .muted { color: var(--muted); }
 .chain-tag { flex: none; }
 
-/* ---- Landing ---- */
 .landing { margin-top: 44px; display: flex; flex-direction: column; gap: 40px; }
 .landing[hidden] { display: none; }
 .yours-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -1331,7 +1306,6 @@ form.go .btn-connect:hover { border-color: var(--muted); }
 .built-lab { font: 400 13px/1.2 var(--sans); }
 @media (max-width: 639px) { .landing { margin-top: 32px; gap: 32px; } }
 
-/* ---- Sell in chunks panel ---- */
 .cp { display: flex; flex-direction: column; gap: 22px; margin-top: 20px; text-align: center; }
 .cp-ctl { display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .cp-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -1373,7 +1347,6 @@ form.go .btn-connect:hover { border-color: var(--muted); }
 .cp-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--cinnabar); border: 0; }
 .cp-range:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
 
-/* Mode switch + type coins */
 .mode { display: inline-flex; gap: 4px; padding: 3px; margin: 0 0 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
 .mode button { background: transparent; border: 0; color: var(--muted); font: 500 14px/1 var(--sans); padding: 10px 16px; min-height: 40px; border-radius: 4px; cursor: pointer; }
 .mode button[aria-pressed="true"] { background: var(--bg); color: var(--text); }
@@ -1396,7 +1369,6 @@ form.go .btn-connect:hover { border-color: var(--muted); }
 .typed-go { flex: 1; background: var(--cinnabar); color: #fff; border: 0; border-radius: 4px; min-height: 46px; font: 500 15px/1 var(--sans); cursor: pointer; }
 .typed-go:disabled { opacity: .6; }
 
-/* Coin page */
 .coinpg { position: fixed; inset: 0; z-index: 100; background: rgba(15, 14, 20, .78); display: flex; justify-content: flex-end; }
 .coinpg[hidden] { display: none; }
 .coinpg-card { width: min(520px, 100%); height: 100%; overflow-y: auto; background: var(--bg); border-left: 1px solid var(--line); padding: 20px 22px 24px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: none; }
@@ -1435,3 +1407,19 @@ body.coin-open { overflow: hidden; }
 }
 
 .foot-src { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+
+@media (max-width: 639px) {
+  .deck { align-items: flex-start; }
+  .deck-card { padding: 14px; min-height: 0; flex-basis: calc(100vw - 48px); }
+  .deck-card .cp-big { font-size: clamp(24px, 8vw, 32px); }
+  .deck-card .cp-out { gap: 8px; }
+  .deck-card .cp-cell-lab { font-size: 13px; margin-top: 2px; }
+  .cp { gap: 14px; margin-top: 8px; }
+  .cp-range { height: 26px; }
+  .cp-day { height: 12px; }
+  .deck-card .cp-grid { width: 100%; }
+  .wrap { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+  .cp-chips { flex-wrap: nowrap; gap: 6px; }
+  .cp-chip { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 13px; }
+  .cp-day { height: 9px; }
+}

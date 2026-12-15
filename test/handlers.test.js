@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { makeHandlers } = require('../lib/handlers');
+const { makeHandlers, MAX_CHECKED } = require('../lib/handlers');
 const { STABLES } = require('../lib/estimate');
 const { snap, fakeGecko, fakeJup, rawOf } = require('./helpers');
 
@@ -42,7 +42,7 @@ test('wallet: prices every holding with one multi call, ranks by what can really
 test('wallet: stablecoins are cash and are not sent for checking; tiny bags are counted but not checked', async () => {
   const usdc = { mint: USDC, raw: '1000000000', decimals: 6 };
   const { h } = setup([usdc, { ...holding(BONK), raw: '1' }]);
-  const snaps = [SOLANA, JUPC, BONK]; // USDC is not in the fixtures: give the fake a price for it
+  const snaps = [SOLANA, JUPC, BONK];
   const gt = fakeGecko(snaps); const base = gt.get;
   gt.get = async (p) => (p.includes('/multi/') ? { data: [{ attributes: { address: USDC, name: 'USD Coin', symbol: 'USDC', decimals: 6, price_usd: '1', total_reserve_in_usd: '1e9', volume_usd: { h24: '1e9' } } }, ...(await base(p)).data] } : base(p));
   const h2 = makeHandlers({ gt, jup: fakeJup(snaps), rpc: rpcOf([usdc, { ...holding(BONK), raw: '1' }]) });
@@ -54,14 +54,14 @@ test('wallet: stablecoins are cash and are not sent for checking; tiny bags are 
   void h;
 });
 
-test('wallet: at most 12 coins get a full check', async () => {
+test('wallet: at most MAX_CHECKED coins get a full check', async () => {
   const toks = [holding(JUPC), holding(SOLANA), holding(BONK)];
   const many = []; const gt = fakeGecko([SOLANA, JUPC, BONK]); const base = gt.get;
-  for (let i = 0; i < 20; i++) many.push({ mint: 'Fake' + String(i).padStart(2, '0') + '1'.repeat(30), raw: '1000000', decimals: 6 });
+  for (let i = 0; i < MAX_CHECKED + 8; i++) many.push({ mint: 'Fake' + String(i).padStart(2, '0') + '1'.repeat(30), raw: '1000000', decimals: 6 });
   gt.get = async (p) => (p.includes('/multi/') ? { data: many.map((m, i) => ({ attributes: { address: m.mint, name: 'F' + i, symbol: 'F' + i, decimals: 6, price_usd: '5', total_reserve_in_usd: String(1e6 + i), volume_usd: { h24: '1000' } } })) } : base(p));
   const h = makeHandlers({ gt, jup: fakeJup([]), rpc: rpcOf(many.concat(toks.slice(0, 0))) });
   const b = (await h.wallet(OWNER)).body;
-  assert.equal(b.holdings.filter((x) => x.check).length, 12);
+  assert.equal(b.holdings.filter((x) => x.check).length, MAX_CHECKED);
   assert.equal(b.counts.notChecked, 8);
 });
 
@@ -94,7 +94,7 @@ test('token: estimate + proof, with the miss against the Jupiter quote', async (
   assert.equal(b.proof.status, 'ok'); assert.equal(b.proof.jupiterUsd, q.out);
   assert.ok(Math.abs(b.proof.errPct - (100 * (b.real - q.out)) / q.out) < 1e-9);
   assert.ok(Math.abs(b.proof.errPct) < 15);
-  assert.deepEqual(Object.keys(b.plan).sort(), ['0.5', '1', '1.5', '10', '100', '14', '2', '20', '28', '3', '35', '4', '5', '50', '7', '75']);
+  assert.deepEqual(Object.keys(b.plan).sort(), ['0.1', '0.25', '0.5', '1', '1.5', '10', '100', '14', '2', '20', '28', '3', '35', '4', '5', '50', '7', '75']);
   assert.equal(jup.calls[0][1], x.raw, 'the quote is for exactly the same raw amount');
   assert.equal(b.credit, 'Data by CoinGecko API');
 });

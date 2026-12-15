@@ -1,5 +1,4 @@
 'use strict';
-// Exchange order books (lib/cex.js), network fees (lib/fees.js) and how exit.js / handlers.js use them. All fetches are mocked.
 const fs = require('fs');
 const path = require('path');
 const test = require('node:test');
@@ -24,7 +23,7 @@ test('pickVenues keeps good pairs and refuses stale, anomalous, yellow, non-USD,
   ];
   const v = pickVenues(list, { refPrice: 10, coinId: 'coinx' });
   assert.deepEqual(v.map((x) => x.name).sort(), ['Binance', 'Good', 'Green', 'Usdc']);
-  assert.deepEqual(pickVenues(list, { refPrice: 50, coinId: 'coinx' }), []); // all far from the on-chain price
+  assert.deepEqual(pickVenues(list, { refPrice: 50, coinId: 'coinx' }), []);
   assert.deepEqual(pickVenues(null), []);
 });
 
@@ -33,7 +32,7 @@ test('a venue depth never counts for more than its own volume or 3x the median d
     tk('Padded', { cost_to_move_down_usd: 9e6, converted_volume: { usd: 5e7 } }), tk('Thin', { cost_to_move_down_usd: 80000, converted_volume: { usd: 20000 } })]);
   const by = Object.fromEntries(v.map((x) => [x.name, x.depthUsd]));
   assert.equal(by.Thin, 20000);
-  assert.equal(by.Padded, 150000); // 3 x median(50k, 60k, 40k, 9M->..., 20k)
+  assert.equal(by.Padded, 150000);
   assert.equal(by.A, 50000);
 });
 
@@ -47,7 +46,7 @@ test('cexSell: one venue follows the closed form and never goes past its depth',
   const big = cexSell([v], 400000);
   assert.ok(Math.abs(big.soldUsd - 100000) < 1e-6);
   assert.ok(Math.abs(big.unfilledUsd - 300000) < 1e-6);
-  assert.ok(big.outUsd < 100000); // extra size is not sold at the depth price
+  assert.ok(big.outUsd < 100000);
   assert.deepEqual(cexSell([], 10).byVenue, []);
 });
 
@@ -90,7 +89,6 @@ test('makeCex: off without the pro key, sends the key header to the pro host, ca
   assert.equal(await c.tickers('bad id!'), null);
 });
 
-// ---------- network fees ----------
 const rpcFetch = (gweiHex, urls = []) => async (url) => { urls.push(url); return { ok: true, status: 200, json: async () => ({ result: gweiHex }) }; };
 const gtPrice = (px, calls = []) => ({ get: async (p) => { calls.push(p); return px == null ? { __notFound: true } : { data: { attributes: { price_usd: String(px) } } }; } });
 
@@ -117,7 +115,7 @@ test('fees: EVM = live gas price x 180,000 gas x native price, approval and tran
   const n = await f.quote('eth', { native: true });
   assert.equal(n.approvalUsd, 0);
   assert.ok(Math.abs(n.transferUsd - GAS_TRANSFER_NATIVE * 15e-9 * 2000) < 1e-9);
-  assert.equal(urls.length, 1); assert.equal(prices.length, 1); // cached
+  assert.equal(urls.length, 1); assert.equal(prices.length, 1);
   t = 61000; await f.quote('eth'); assert.equal(urls.length, 2);
   assert.equal(prices[0], '/networks/eth/tokens/' + WRAPPED_NATIVE.eth);
 });
@@ -131,11 +129,10 @@ test('fees: unknown RPC or a broken answer uses the named constant; no native pr
   const other = await makeFees({ gt: gtPrice(2000), fetch: rpcFetch('0x1') }).quote('zksync');
   assert.equal(other.source, 'fallback');
   assert.equal(await makeFees({ gt: gtPrice(null) }).quote('eth'), null);
-  assert.equal(await makeFees({ gt: gtPrice(2000) }).quote('monad'), null); // no wrapped native listed
+  assert.equal(await makeFees({ gt: gtPrice(2000) }).quote('monad'), null);
   assert.equal(await makeFees({ gt: { get: async () => { throw new Error('x'); } } }).quote('solana'), null);
 });
 
-// ---------- analyse with exchanges and network fees ----------
 const TOKEN = 'TokenMint1111111111111111111111111111111111';
 let n = 0;
 const pool = (over = {}) => ({ address: 'pool' + (++n), dex: 'pumpswap', base: TOKEN, quote: E.SOL, base_token_price_usd: '10', quote_token_price_usd: '50',
@@ -152,14 +149,14 @@ test('no exchange and no fee: the answer is the old on-chain one', () => {
 
 test('a big holder of a coin with deep exchange books loses far less than the pools alone say', () => {
   const pools = [pool()];
-  const poolsOnly = analyse({ addr: TOKEN, amount: 40000, price: 10, pools, trades: {} }); // $400k into a $200k pool
+  const poolsOnly = analyse({ addr: TOKEN, amount: 40000, price: 10, pools, trades: {} });
   const both = analyse({ addr: TOKEN, amount: 40000, price: 10, pools, trades: {}, cexVenues: venues() });
   assert.ok(both.real > poolsOnly.real * 1.5, both.real + ' vs ' + poolsOnly.real);
   assert.ok(both.venues.cexUsd > 0 && both.venues.dexUsd > 0);
   assert.ok(Math.abs(both.venues.cexUsd + both.venues.dexUsd - both.shown) < 1e-6);
   assert.ok(both.cex.depthUsd > 0 && both.cex.exchanges.length === 2 && both.cex.exchanges.reduce((s, e) => s + e.soldUsd, 0) > 0);
   assert.ok(both.cex.exchanges.every((e) => e.soldUsd <= e.depthUsd + 1e-6));
-  assert.ok(Math.abs(both.onchainUsd - poolsOnly.real) < 1e-6); // the proof still compares like with like
+  assert.ok(Math.abs(both.onchainUsd - poolsOnly.real) < 1e-6);
   assert.ok(Math.abs(both.feesPct + both.impactPct - both.haircutPct) < 1e-6);
 });
 
@@ -175,15 +172,15 @@ test('the combined route is never worse than either venue alone and never beats 
 
 test('nothing is extrapolated past the order-book depth: a coin with only exchange books flags what is left', () => {
   const v = venues(tk('Alpha', { cost_to_move_down_usd: 100000 }));
-  const a = analyse({ addr: TOKEN, amount: 30000, price: 10, pools: [], trades: {}, cexVenues: v }); // $300k vs $100k depth
+  const a = analyse({ addr: TOKEN, amount: 30000, price: 10, pools: [], trades: {}, cexVenues: v });
   assert.equal(a.ok, true);
-  assert.ok(a.real < 100000);                              // at most the visible depth, minus costs
+  assert.ok(a.real < 100000);
   assert.ok(a.real > 90000);
   assert.ok(a.flags.some((f) => f.id === 'beyond'));
   const mix = analyse({ addr: TOKEN, amount: 40000, price: 10, pools: [pool()], trades: {}, cexVenues: venues(tk('Alpha', { cost_to_move_down_usd: 100000 })) });
-  assert.ok(mix.flags.some((f) => f.id === 'cexdepth')); // books used up, pools take the rest
+  assert.ok(mix.flags.some((f) => f.id === 'cexdepth'));
   assert.ok(a.venues.cexUsd <= 100000 + 1e-6);
-  assert.equal(analyse({ addr: TOKEN, amount: 3, price: 10, pools: [], trades: {} }).ok, false); // no pool, no exchange: still "not ok"
+  assert.equal(analyse({ addr: TOKEN, amount: 3, price: 10, pools: [], trades: {} }).ok, false);
 });
 
 test('the exit plan counts exchange volume: more daily capacity, fewer days', () => {
@@ -198,23 +195,22 @@ test('the exit plan counts exchange volume: more daily capacity, fewer days', ()
 const FEES = { perTxUsd: 5.4, approvalUsd: 1.5, transferUsd: 1.95, nativeUsd: 2000, gasGwei: 15, source: 'rpc' };
 test('network fees: a $10 coin on a busy chain is eaten by gas; the fee is in real, haircut and feesPct', () => {
   const a = analyse({ addr: TOKEN, amount: 1, price: 10, pools: [pool()], trades: {}, fees: FEES, network: 'solana' });
-  assert.ok(a.real < 5, String(a.real)); // 10 - 5.4 - 1.5 - 0.03
+  assert.ok(a.real < 5, String(a.real));
   assert.ok(a.haircutPct > 50);
   assert.ok(Math.abs(a.networkFee.nowUsd - 6.9) < 1e-9);
   assert.ok(Math.abs(a.feesPct + a.impactPct - a.haircutPct) < 1e-6);
   assert.ok(a.flags.some((f) => f.id === 'gas'));
   const tiny = analyse({ addr: TOKEN, amount: 0.1, price: 10, pools: [pool()], trades: {}, fees: FEES });
-  assert.equal(tiny.real, 0); assert.equal(tiny.haircutPct, 100); // the fee is bigger than the coin: nothing is left, never negative
+  assert.equal(tiny.real, 0); assert.equal(tiny.haircutPct, 100);
 });
 
 test('network fees: one swap now, one per chunk in the plan, the approval only once; moving to an exchange costs a transfer', () => {
   const pools = [pool()];
   const a = analyse({ addr: TOKEN, amount: 40000, price: 10, pools, trades: {}, fees: { ...FEES, perTxUsd: 5, approvalUsd: 2, transferUsd: 3 } });
-  assert.ok(Math.abs(a.networkFee.nowUsd - 7) < 1e-9); // 1 swap + approval
-  assert.equal(a.networkFee.chunkTxs[10], a.plan[10].days); // one swap per day
+  assert.ok(Math.abs(a.networkFee.nowUsd - 7) < 1e-9);
+  assert.equal(a.networkFee.chunkTxs[10], a.plan[10].days);
   const free = analyse({ addr: TOKEN, amount: 40000, price: 10, pools, trades: {} });
   const days = a.plan[10].days;
-  // same market every day: paying one swap per day (+ approval once) costs exactly that much more than the free plan
   assert.ok(Math.abs((free.plan[10].chunkedRealUsd - a.plan[10].chunkedRealUsd) - (days * 5 + 2)) < 0.5, String(free.plan[10].chunkedRealUsd - a.plan[10].chunkedRealUsd));
   const both = analyse({ addr: TOKEN, amount: 40000, price: 10, pools, trades: {}, cexVenues: venues(), fees: { ...FEES, perTxUsd: 5, approvalUsd: 2, transferUsd: 3 } });
   assert.ok(both.venues.cexUsd > 0);
@@ -229,7 +225,6 @@ test('network fees: asked but no data -> "No data" flag and no fee subtracted', 
   assert.ok(b.flags.some((f) => f.id === 'cexdown'));
 });
 
-// ---------- handlers ----------
 const resp = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
 const FIX = path.join(__dirname, 'fixtures-evm');
 const loadFix = (f) => JSON.parse(fs.readFileSync(path.join(FIX, f), 'utf8'));
@@ -252,10 +247,9 @@ test('handlers: an EVM coin gets exchange venues (by its CoinGecko id), network 
   assert.equal(b.ok, true);
   assert.equal(asked[0][0], 'ethereum-name-service');
   assert.ok(b.cex.exchanges.length >= 1 && b.cex.depthUsd > 0);
-  assert.ok(b.venues.cexUsd > 0 && b.networkFee.nowUsd > 0 && b.networkFee.chunkTxs[20] >= 1 ); // chunk transaction counts are given for rates that finish within a year
+  assert.ok(b.venues.cexUsd > 0 && b.networkFee.nowUsd > 0 && b.networkFee.chunkTxs[20] >= 1 );
   assert.deepEqual(b.proof, { status: 'none' });
   assert.ok(b.real <= b.shown && Math.abs(b.feesPct + b.impactPct - b.haircutPct) < 1e-6);
-  // failing look-ups never invent anything
   const h2 = makeHandlers({ gt, cex: { venues: async () => { throw new Error('boom'); } }, fees: { quote: async () => null }, now: () => Date.parse('2026-12-12T09:00:00Z') });
   const r2 = await h2.token(ENS, '8704326596646019731884049', '18', 'ip2', 'eth');
   assert.equal(r2.status, 200);

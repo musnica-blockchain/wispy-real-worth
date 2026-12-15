@@ -1,5 +1,4 @@
 'use strict';
-// Coin page: one overlay, fetched lazily when a coin is opened. Plain script, shares globals with app.js.
 const CH_TABS = [['1D', '1d', 96], ['1W', '1w', 84], ['1M', '1m', 120], ['1Y', '1y', 120], ['Max', 'max', 160]];
 const coinPg = { h: null, tf: 1, hist: null, histFor: '', sig: '', root: null, last: null };
 
@@ -41,6 +40,7 @@ function closeCoin() {
 
 function openCoin(h) {
   const root = ensureCoinRoot();
+  if (h.kind === 'coin' && !h.check && !tokenFor(h) && !state.sampleId && state.wallet) { h.check = true; checkOne(h, state.run); }
   coinPg.h = h;
   coinPg.hist = null;
   coinPg.histFor = '';
@@ -160,7 +160,6 @@ function renderCoin() {
     card.append(p);
   }
 
-  // chart
   card.append(el('h3', 'cp-h', "Value of today's holding"));
   const tabs = el('div', 'seg cp-tabs');
   tabs.setAttribute('role', 'group');
@@ -180,15 +179,13 @@ function renderCoin() {
   chart.id = 'cp-chart';
   card.append(chart);
 
-  // this coin in chunks
   const plan = ok && t.plan ? t.plan : null;
   if (plan && !cash) {
     const keys = cpKeys(plan);
-    // same option as the wallet-level controls: the plan rate the selection landed on, else the nearest one this coin has
     const want = cp.sel && cp.sel.rate != null ? +cp.sel.rate : null;
     let k = null;
     if (want != null && keys.length) k = keys.reduce((x, y) => (Math.abs(+y - want) < Math.abs(+x - want) ? y : x));
-    else if (want == null && cp.sel) k = null; // wallet selection is "sell everything now": no chunk plan to show
+    else if (want == null && cp.sel) k = null;
     else k = keys.includes(cp.rate) ? cp.rate : keys[Math.floor(keys.length / 2)] || null;
     card.append(el('h3', 'cp-h', 'Sell in chunks'));
     const ch2 = el('div', 'cp-nums');

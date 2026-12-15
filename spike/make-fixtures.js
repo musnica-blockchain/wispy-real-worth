@@ -1,6 +1,4 @@
 'use strict';
-// Compacts the raw snapshots (.work/snap, .work/snap2) into committed fixtures (spike/fixtures/run1, run2):
-// only the fields the estimator reads. Public market data only, no secrets.
 const fs = require('fs');
 const path = require('path');
 const W = path.join(__dirname, '..', '.work');
@@ -21,7 +19,7 @@ for (const [src, dst] of [['snap', 'run1'], ['snap2', 'run2']]) {
   fs.mkdirSync(out, { recursive: true });
   for (const f of fs.readdirSync(path.join(W, src)).filter((x) => x.endsWith('.json'))) {
     const s = JSON.parse(fs.readFileSync(path.join(W, src, f), 'utf8'));
-    if (!s.quotes.some((q) => q.out != null)) continue; // tokens Jupiter could not route are not test sales
+    if (!s.quotes.some((q) => q.out != null)) continue;
     fs.writeFileSync(path.join(out, f), JSON.stringify(trim(s)));
   }
 }

@@ -1,13 +1,7 @@
 'use strict';
-// Live smoke test against the real APIs (<= 45 CoinGecko requests in total, plus one exchange-tickers call per coin): reads a real wallet from Solana, then runs the
-// whole pipeline (price, pools, trades, estimate, live Jupiter proof) for three real holdings.
-// Uses COINGECKO_API_KEY if set, otherwise the free public API (spaced out, slow).
-//   npm run smoke                   local code against the real APIs (reads .env or the environment)
-//   npm run smoke -- --url https://X   the DEPLOYED site: /api/wallet + /api/token on it (the key stays on the server)
-//   --require-key                   fail unless COINGECKO_API_KEY is set and the pro host answered
 const fs = require('fs');
 const path = require('path');
-try { for (const l of fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8').split('\n')) { const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/); if (m && !(m[1] in process.env) && m[2]) process.env[m[1]] = m[2]; } } catch (e) { /* optional */ }
+try { for (const l of fs.readFileSync(path.join(__dirname, '..', '.env'), 'utf8').split('\n')) { const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/); if (m && !(m[1] in process.env) && m[2]) process.env[m[1]] = m[2]; } } catch (e) { }
 const { makeClient } = require('../lib/gecko');
 const { makeRpc, SOL_MINT } = require('../lib/solana');
 const { makeJupiter } = require('../lib/jupiter');
@@ -15,13 +9,12 @@ const { makeHandlers } = require('../lib/handlers');
 const { makeCex } = require('../lib/cex');
 const { makeFees } = require('../lib/fees');
 
-const VAULT = 'GThUX1Atko4tqhN2NaiTazWSeFWMuiUvfFnyJyUghFMJ'; // public program-owned vault (not a person)
-const HOLDINGS = [ // a small made-up basket of REAL coins, about $500-$1000 each, so the run is cheap and repeatable
+const VAULT = 'GThUX1Atko4tqhN2NaiTazWSeFWMuiUvfFnyJyUghFMJ';
+const HOLDINGS = [
   { label: 'SOL', mint: SOL_MINT, ui: 10, decimals: 9 },
   { label: 'JUP', mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', ui: 5000, decimals: 6 },
   { label: 'BONK', mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', ui: 500000000, decimals: 5 },
 ];
-// Exchange order books and network fees: a big SOL holding of a public exchange wallet (Binance), and one EVM coin of the ENS DAO treasury.
 const BINANCE_SOL = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 const ENS_COIN = { label: 'ENS', mint: '0xc18360217d8f7ab5e7c516566761ea12ce7f9d72', raw: '8704326596646019731884049', decimals: 18, network: 'eth' };
 const raw = (h) => String(BigInt(Math.round(h.ui)) * 10n ** BigInt(h.decimals));
@@ -30,7 +23,6 @@ const flag = (n) => argv.includes('--' + n);
 const urlArg = (() => { const i = argv.indexOf('--url'); return i >= 0 ? String(argv[i + 1] || '').replace(/\/$/, '') : ''; })();
 const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
-// The new fields: exchange venues, network fee, consistent numbers. proofNeeded = Solana (Jupiter source), EVM has none.
 async function checkRoute(label, get, { proofNeeded }) {
   const t0 = Date.now();
   const r = await get();
@@ -77,19 +69,16 @@ async function check(label, get) {
   const safeRpc = (() => { try { return new URL(realRpc.url).origin + '/...'; } catch (e) { return '(invalid url)'; } })();
   console.log('CoinGecko:', gt.base, gt.hasKey ? '(key' + (gt.isPublic ? ', NOT sent: public host)' : gt.isDemo ? ', demo header sent)' : ', pro header sent)') : '(no key, public rate limit)', '| RPC:', safeRpc);
   if (flag('require-key') && (!gt.hasKey || gt.isPublic)) { console.log('FAIL  --require-key needs COINGECKO_API_KEY and a pro COINGECKO_BASE'); process.exit(1); }
-  // 1. the real Solana RPC read of a real wallet
   const bal = await realRpc.balances(VAULT);
   const rok = bal.accounts > 0 && bal.tokens.length > 0 && bal.tokens.some((t) => t.mint === SOL_MINT);
   if (!rok) failed++;
   console.log((rok ? 'PASS' : 'FAIL') + '  Solana RPC: ' + bal.accounts + ' token accounts, ' + bal.tokens.length + ' coins in the public vault');
-  // 2. the whole pipeline for three real holdings (the RPC is stubbed with the basket so the run costs about 15 CoinGecko calls)
   const h = makeHandlers({ gt, jup: makeJupiter(), cex: makeCex({ gt }), fees: makeFees({ gt }), rpc: { balances: async () => ({ accounts: 3, tokens: HOLDINGS.map((x) => ({ mint: x.mint, raw: raw(x), decimals: x.decimals })) }) } });
   const w = await h.wallet(VAULT, 'smoke');
   const wok = w.status === 200 && w.body.holdings.length === 3 && w.body.holdings.every((x) => x.price > 0 && x.shown > 0 && x.check);
   if (!wok) failed++;
   console.log((wok ? 'PASS' : 'FAIL') + '  wallet pricing: ' + (w.status === 200 ? w.body.holdings.map((x) => x.symbol + ' ' + usd(x.shown)).join(', ') : JSON.stringify(w.body)));
   for (const x of HOLDINGS) { if (!(await check(x.label, () => h.token(x.mint, raw(x), x.decimals, 'smoke')))) failed++; }
-  // 3. exchange order books + network fees: the SOL of the Binance wallet (the case that looked absurd on pools alone) and one EVM coin
   const bsol = (await realRpc.balances(BINANCE_SOL)).tokens.find((t) => t.mint === SOL_MINT);
   if (!bsol || !(await checkRoute('SOL', () => h.token(SOL_MINT, bsol.raw, 9, 'smoke2'), { proofNeeded: true }))) failed++;
   if (!(await checkRoute('ENS', () => h.token(ENS_COIN.mint, ENS_COIN.raw, ENS_COIN.decimals, 'smoke3', ENS_COIN.network), { proofNeeded: false }))) failed++;

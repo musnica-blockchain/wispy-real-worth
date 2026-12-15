@@ -1,5 +1,4 @@
 'use strict';
-// Compare the estimator with the live Jupiter quotes stored in .work/snap. Usage: node evaluate.js [--verbose] [--prior clmm,dlmm] [--fee f]
 const fs = require('fs'); const path = require('path');
 const E = require('./lib/estimate');
 const SNAP = process.env.SNAP_DIR ? path.resolve(process.env.SNAP_DIR) : path.join(__dirname, '..', '.work', 'snap');

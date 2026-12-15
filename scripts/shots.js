@@ -1,6 +1,4 @@
 'use strict';
-// Takes the README screenshots with Playwright (desktop 1280 + phone 390), from the REAL answers recorded in public/samples
-// (scripts/record.js, 11 Dec 2026), so it needs no API quota.   npm run shots
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright-core');
@@ -24,7 +22,6 @@ const out = path.join(__dirname, '..', 'screenshots');
     await page.waitForFunction(() => document.querySelectorAll('.coin.pending').length === 0 && document.querySelector('.coin'), null, { timeout: 30000 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await save('2-wallet', { fullPage: name === 'phone' ? false : false });
-    // the exit plan opened on the first coin that needs more than a day, then the proof panel
     await page.evaluate(() => { const d = [...document.querySelectorAll('details.more')].find((x) => x.closest('.coin').querySelector('.exit b') && !/about a day/.test(x.closest('.coin').querySelector('.exit b').textContent)) || document.querySelector('details.more'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } });
     await save('3-exit-plan', {});
     await page.locator('#proof').scrollIntoViewIfNeeded();

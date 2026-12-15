@@ -1,5 +1,4 @@
 'use strict';
-// Landing content (real recorded numbers only), "Your wallets" (this browser only) and read-only wallet connect.
 const RECS = {};
 const LS_KEY = 'rw.wallets';
 
@@ -51,17 +50,15 @@ function sampleTile(s, cls, dup) {
 
 async function initLanding(samples) {
   await Promise.all(samples.map(async (s) => {
-    try { RECS[s.address] = await api('/samples/' + s.address + '.json'); } catch (e) { /* tile shows No data */ }
+    try { RECS[s.address] = await api('/samples/' + s.address + '.json'); } catch (e) { }
   }));
   for (const s of samples) $('samples').append(sampleTile(s, 'tile', false));
   renderYours();
   syncControls();
 }
 
-// landing is for the start page only
 new MutationObserver(() => { $('landing').hidden = !$('result').hidden; }).observe($('result'), { attributes: true, attributeFilter: ['hidden'] });
 
-// ---- Your wallets (localStorage, this browser only) ----
 function readYours() {
   try {
     const a = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
@@ -81,7 +78,7 @@ function saveChecked(stats) {
     const entry = { a: state.address, real: stats.real, shown: stats.shown, chg, t: Date.now() };
     const next = [entry, ...list.filter((x) => x.a !== state.address)].slice(0, 5);
     localStorage.setItem(LS_KEY, JSON.stringify(next));
-  } catch (e) { /* storage blocked: nothing is remembered */ }
+  } catch (e) { }
   renderYours();
 }
 
@@ -107,11 +104,10 @@ function renderYours() {
   }
 }
 $('yours-clear').addEventListener('click', () => {
-  try { localStorage.removeItem(LS_KEY); } catch (e) { /* ignore */ }
+  try { localStorage.removeItem(LS_KEY); } catch (e) { }
   renderYours();
 });
 
-// ---- Connect wallet: reads the public address only; never signs, never sends ----
 const evmProviders = new Map();
 window.addEventListener('eip6963:announceProvider', (e) => {
   const d = e && e.detail;

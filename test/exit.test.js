@@ -40,7 +40,7 @@ test('bigger position loses a larger share (monotonic)', () => {
 
 test('days to exit: position / (share of daily volume), rounded up', () => {
   const a = analyse({ addr: TOKEN, amount: 50000, price: 1, pools: [pool({ volume_usd: { h24: '100000' } })], trades: {} });
-  assert.equal(a.plan[10].days, 5); // $50k position, 10% of $100k a day = $10k a day
+  assert.equal(a.plan[10].days, 5);
   assert.equal(a.plan[20].days, 3);
   assert.equal(a.plan[5].days, 10);
   assert.ok(Math.abs(a.plan[10].perDayUsd - 10000) < 1e-6);

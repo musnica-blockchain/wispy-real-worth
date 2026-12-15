@@ -1,5 +1,4 @@
 'use strict';
-// The review follow-ups: 7-day volume for the exit plan, SOL fee, USDC peg, SOL kept back, wallet PnL (mocked: no key yet), samples.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../lib/estimate');
@@ -35,7 +34,7 @@ test('exit plan rests on the 7-day average when there is history, and says so', 
   const hist = analyse({ addr: TOKEN, amount: 200000, price: 1, pools: [p], trades: {}, ohlcv: { [p.address]: [50000, 50000, 50000, 50000, 50000, 50000, 50000] } });
   assert.equal(flat.volume7, null);
   assert.equal(hist.volume7, 50000); assert.equal(hist.volume7Days, 7);
-  assert.equal(hist.plan[10].days, 40); assert.equal(flat.plan[10].days, 20); // 200k at 10% of 50k vs 10% of 100k
+  assert.equal(hist.plan[10].days, 40); assert.equal(flat.plan[10].days, 20);
   assert.ok(!hist.flags.some((f) => f.id === 'spike'), 'today is 2x the average: below the 3x line');
   const spiky = analyse({ addr: TOKEN, amount: 200000, price: 1, pools: [p], trades: {}, ohlcv: { [p.address]: [20000, 20000, 20000, 20000, 20000, 20000, 20000] } });
   assert.ok(spiky.flags.some((f) => f.id === 'spike'));
@@ -86,7 +85,6 @@ test('wallet PnL: only with a paid key, only for sample wallets unless PNL_WALLE
   assert.equal(await walletPnl({ ...gt, hasKey: false }, sample, {}), null, 'no key');
   assert.equal(await walletPnl({ ...gt, isPublic: true }, sample, {}), null, 'public tier');
   assert.equal(await walletPnl({ ...gt, get: async () => { throw new Error('403'); } }, sample, {}), null, 'plan without PnL');
-  // end to end: the cost basis lands on the holding
   const g2 = fakeGecko([SOLANA]);
   const gtk = { hasKey: true, isPublic: false, get: (p) => (p.startsWith('/wallets/') ? Promise.resolve({ data: { attributes: { token_stats: [{ network: 'solana', address: SOLANA.addr, average_buy_price_usd: '40', total_buy_usd: '400' }] } } }) : g2.get(p)) };
   const h = makeHandlers({ gt: gtk, jup: fakeJup([SOLANA]), rpc: rpcOf([{ mint: SOLANA.addr, raw: '2000000000', decimals: 9 }]) });

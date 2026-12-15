@@ -1,5 +1,4 @@
 'use strict';
-// Pick a fresh, unseen token set for the out-of-sample run: stratified by pool type, chosen by hash of the address (no cherry-picking).
 const fs = require('fs'); const path = require('path'); const crypto = require('crypto');
 const { makeClient } = require('./lib/gecko'); const E = require('./lib/estimate');
 const ROOT = path.resolve(__dirname, '..');

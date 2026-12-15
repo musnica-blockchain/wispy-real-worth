@@ -1,7 +1,4 @@
 'use strict';
-// "Sell in chunks": two controls (max loss, speed) drive one result from the per-coin plan rates.
-// plan keys = percent of daily volume sold per day. Lower rate = slower = loses less. Plain script, shares globals with app.js.
-// plan keys = percent of the daily trading volume sold per day (the server decides which: 0.5 ... 100). Slower = loses less.
 const cp = { mode: 'rate', rate: '10', limit: null, limitLabel: '', idx: 0, panels: [], sel: null };
 const cpKeys = (plan) => Object.keys(plan || {}).filter((k) => plan[k]).sort((x, y) => +x - +y);
 
@@ -14,7 +11,6 @@ function cpReset() {
   cp.panels = cp.panels.filter((p) => p.root.isConnected);
 }
 
-// One option = sell the whole wallet at one participation rate (or right now).
 function cpAgg(rate) {
   let loss = 0;
   let shown = 0;
@@ -27,11 +23,11 @@ function cpAgg(rate) {
     if (!t || !t.ok) continue;
     shown += t.shown;
     const p = t.plan ? t.plan[rate] : null;
-    if (p && p.days > 0 && p.days <= 90) {
+    if (p && p.days > 0 && p.days <= MAX_SELL_DAYS) {
       loss += Math.max(0, t.shown - (p.chunkedRealUsd != null ? p.chunkedRealUsd : t.real));
       coins.push({ shown: t.shown, per: p.perDayUsd > 0 ? p.perDayUsd : t.shown / p.days });
     } else {
-      loss += Math.max(0, t.shown - t.real); // needs more than 90 days: only a dump now gets it out
+      loss += Math.max(0, t.shown - t.real); 
       stuck += t.shown;
     }
   }
@@ -51,7 +47,6 @@ function cpModel() {
   }
   const keys = [...new Set(toks.flatMap((t) => cpKeys(t.plan)))].sort((x, y) => +x - +y);
   const nowOpt = { rate: null, days: 0, loss: now.loss, shown: now.shown, stuck: 0, coins: [], hasPlan: true };
-  // fastest first; keep only options that are really slower AND really cheaper than the one before (otherwise the slider would have dead notches)
   const all = keys.map(cpAgg).filter((o) => o.hasPlan).reverse();
   const opts = [];
   let prev = nowOpt;
@@ -62,7 +57,6 @@ function cpModel() {
   return { empty: false, now: nowOpt, opts, list: [nowOpt, ...opts], stats: now };
 }
 
-// Which option is shown: either the one picked on the speed slider, or the fastest one that stays inside the accepted loss.
 function cpPick(m) {
   const list = m.list;
   const least = list[list.length - 1];
@@ -79,19 +73,23 @@ function cpPick(m) {
 }
 
 function cpFills(sel) {
-  const n = Math.min(90, sel.days);
+  const n = Math.min(MAX_SELL_DAYS, sel.days);
   if (n <= 0) return [1];
+  const blocks = Math.min(n, window.innerWidth < 640 ? 42 : 84);
+  const per = n / blocks;
   const f = [];
-  for (let d = 0; d < n; d++) {
+  for (let b = 0; b < blocks; b++) {
+    const d0 = Math.floor(b * per);
+    const d1 = Math.max(d0 + 1, Math.floor((b + 1) * per));
     let s = 0;
-    for (const c of sel.coins) s += Math.max(0, Math.min(c.per, c.shown - d * c.per));
-    f.push(s);
+    for (let d = d0; d < d1; d++) for (const c of sel.coins) s += Math.max(0, Math.min(c.per, c.shown - d * c.per));
+    f.push(s / (d1 - d0));
   }
   const ref = f.slice().sort((x, y) => x - y)[Math.floor((f.length - 1) * 0.75)] || Math.max(...f) || 1;
   return f.map((x) => Math.min(1, x / ref));
 }
 
-function cpDaysWord(d) { return d <= 0 ? 'Today' : d === 1 ? '1 day' : d + ' days'; }
+function cpDaysWord(d) { return durText(d); }
 
 function cpMake() {
   const root = el('div', 'cp');
@@ -105,7 +103,6 @@ function cpMake() {
     c.append(row);
     return { c, val };
   };
-  // 1) the most you accept losing (money)
   const a = ctl('I accept losing at most');
   refs.maxVal = a.val;
   refs.maxRange = el('input', 'cp-range');
@@ -139,7 +136,6 @@ function cpMake() {
   }
   a.c.append(refs.maxRange, refs.chips);
 
-  // 2) how fast (one notch = one real option of the plan)
   const b = ctl('Sell within');
   refs.daysVal = b.val;
   refs.daysRange = el('input', 'cp-range');
@@ -185,10 +181,8 @@ function cpFill(p, m, pick, dragging) {
   const least = pick.least.loss;
   const top = m.now.loss;
   r.maxRange.disabled = r.daysRange.disabled = false;
-  // speed slider: one notch per real option
   r.daysRange.max = String(Math.max(1, m.list.length - 1));
   if (dragging !== r.daysRange) r.daysRange.value = String(pick.index);
-  // loss slider spans from the least you can lose to losing the most (selling all now); it keeps your thumb while you drag it
   const span = top - least;
   r.maxRange.disabled = !(span > 0.005);
   if (dragging !== r.maxRange) {
@@ -201,16 +195,16 @@ function cpFill(p, m, pick, dragging) {
   if (cp.mode === 'limit' && cp.limit === Infinity) r.maxVal.textContent = 'Any';
   else if (limitNow != null) r.maxVal.textContent = usd(Math.max(0, limitNow)) + ' (' + pctFmt(shown > 0 ? (Math.max(0, limitNow) / shown) * 100 : 0) + ')';
   else r.maxVal.textContent = usd(sel.loss) + ' (' + pctFmt(shown > 0 ? (sel.loss / shown) * 100 : 0) + ')';
-  r.daysVal.textContent = sel.rate == null ? 'Today' : cpDaysWord(Math.min(90, sel.days));
+  r.daysVal.textContent = sel.rate == null ? 'Today' : cpDaysWord(sel.days);
   for (const c of r.chips.children) c.setAttribute('aria-pressed', String(cp.mode === 'limit' && cp.limitLabel === c.dataset.label));
 
-  const daysTxt = sel.days > 90 ? '90+ days' : cpDaysWord(sel.days);
+  const daysTxt = cpDaysWord(sel.days);
   setNum(r.days, daysTxt);
   setNum(r.lose, lossUsd(sel.loss));
   setNum(r.keep, usd(sel.shown - sel.loss));
   r.lose.classList.toggle('muted', sel.loss < 0.005);
-  r.loseLab.textContent = sel.rate == null ? 'You lose now' : 'You lose in ' + (sel.days > 90 ? '90+ days' : cpDaysWord(sel.days));
-  r.keepLab.textContent = sel.rate == null ? 'You keep now' : 'You keep in ' + (sel.days > 90 ? '90+ days' : cpDaysWord(sel.days));
+  r.loseLab.textContent = sel.rate == null ? 'You lose now' : 'You lose in ' + cpDaysWord(sel.days);
+  r.keepLab.textContent = sel.rate == null ? 'You keep now' : 'You keep in ' + cpDaysWord(sel.days);
 
   r.cmp.replaceChildren();
   r.cmp.append(el('span', null, 'Sell all now: lose ' + usd(m.now.loss)));

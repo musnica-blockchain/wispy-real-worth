@@ -14,9 +14,9 @@ const pool = (over = {}) => ({ address: 'pool' + (++n), dex: 'pumpswap', base: T
 test('plan has the seven rates and bigger bags lose more at faster rates', () => {
   const a = analyse({ addr: TOKEN, amount: 60000, price: 1, pools: [pool()], trades: {}, fees: null });
   assert.equal(a.ok, true);
-  assert.deepEqual(Object.keys(a.plan).sort((x, y) => x - y), ['0.5', '1', '1.5', '2', '3', '4', '5', '7', '10', '14', '20', '28', '35', '50', '75', '100']);
+  assert.deepEqual(Object.keys(a.plan).sort((x, y) => x - y), ['0.1', '0.25', '0.5', '1', '1.5', '2', '3', '4', '5', '7', '10', '14', '20', '28', '35', '50', '75', '100']);
   const p = a.plan;
-  assert.ok(p[5].chunkedRealUsd > p[50].chunkedRealUsd + 100, p[5].chunkedRealUsd + ' vs ' + p[50].chunkedRealUsd); // slower = less impact
+  assert.ok(p[5].chunkedRealUsd > p[50].chunkedRealUsd + 100, p[5].chunkedRealUsd + ' vs ' + p[50].chunkedRealUsd);
   assert.ok(p[1].chunkedRealUsd > p[5].chunkedRealUsd && p[1].days > p[50].days);
   { assert.ok(Math.abs(p[5].lossUsd - (a.shown - p[5].chunkedRealUsd)) < 1e-6); assert.ok(p[5].lossPct >= 0); }
   assert.ok(a.why && ['all', 'part', 'none'].includes(a.why.canSell) && a.why.reasons.length >= 1);

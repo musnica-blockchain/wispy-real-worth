@@ -1,5 +1,4 @@
 'use strict';
-// "Type coins" mode: coin + amount rows (no address needed), result via /api/manual then per-coin /api/token.
 const typed = { rows: [], timers: new Map() };
 const MAX_ROWS = 25;
 
@@ -111,7 +110,6 @@ async function loadCoins(spec, push) {
     const w = await api('/api/manual?items=' + encodeURIComponent(spec));
     if (run !== state.run) return;
     if (!w.holdings || !w.holdings.length) { const e = new Error('No coins found'); e.code = 'EMPTY'; throw e; }
-    // fill the rows from the answer so a shared link shows names
     typed.rows = w.holdings.map((h) => newRow({ id: h.mint, symbol: h.symbol, name: h.name, thumb: h.image, amount: String(h.amount) }));
     renderTyped();
     state.rows = new Map();

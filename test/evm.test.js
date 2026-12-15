@@ -4,7 +4,7 @@ const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { makeClient } = require('../lib/gecko');
-const { makeHandlers } = require('../lib/handlers');
+const { makeHandlers, MAX_CHECKED } = require('../lib/handlers');
 const { collectToken, pick } = require('../lib/collect');
 const { usablePools, isMajorQuote } = require('../lib/estimate');
 const { walletPnl, pnlAllowed } = require('../lib/pnl');
@@ -63,7 +63,6 @@ test('address detection: EVM hex, Solana base58, and 400 Not a wallet address fo
   const r = await h.wallet('not-an-address');
   assert.equal(r.status, 400);
   assert.deepEqual(r.body, { error: 'Not a wallet address' });
-  // token endpoint validates network and address kind per network
   assert.equal((await h.token(ENS_MINT, '1000', 18, 'x', 'fantom')).status, 400);
   assert.equal((await h.token(ENS_MINT, '1000', 18, 'x', 'solana')).status, 400);
   assert.equal((await h.token('GThUX1Atko4tqhN2NaiTazWSeFWMuiUvfFnyJyUghFMJ', '1000', 9, 'x', 'eth')).status, 400);
@@ -84,7 +83,6 @@ test('EVM wallet: ONE balances call, maps fixture holdings, excludes <$1 and unp
   const b = r.body;
   assert.equal(b.chain, 'evm');
   assert.equal(b.credit, 'Data by CoinGecko API');
-  // In balances.json: 9 holdings >= $1, 41 dust < $1, 259 total_holdings
   assert.equal(b.holdings.length, 9);
   assert.equal(b.counts.coins, 259);
   assert.equal(b.counts.priced, 9);
@@ -92,7 +90,6 @@ test('EVM wallet: ONE balances call, maps fixture holdings, excludes <$1 and unp
   assert.equal(b.counts.notChecked, 0);
   assert.equal(b.counts.pnl, false);
 
-  // Sorted by value descending: ENS #1, ETH #2, USDC #3, SYND #4, USDT (polygon_pos) #5
   assert.deepEqual(b.holdings.slice(0, 5).map((x) => [x.symbol, x.network]), [
     ['ENS', 'eth'], ['ETH', 'eth'], ['USDC', 'eth'], ['SYND', 'eth'], ['USDT', 'polygon_pos'],
   ]);
@@ -100,7 +97,6 @@ test('EVM wallet: ONE balances call, maps fixture holdings, excludes <$1 and unp
     assert.ok(b.holdings[i - 1].shown >= b.holdings[i].shown, 'sorted by shown desc');
   }
 
-  // Native ETH mapped to WETH for pool lookups, symbol stays ETH
   const eth = b.holdings.find((x) => x.symbol === 'ETH');
   assert.equal(eth.mint, WRAPPED_NATIVE.eth);
   assert.equal(eth.network, 'eth');
@@ -108,7 +104,6 @@ test('EVM wallet: ONE balances call, maps fixture holdings, excludes <$1 and unp
   assert.equal(eth.check, true);
   assert.ok(eth.shown > 6e6 && eth.reserve > 6e8);
 
-  // Stablecoins are cash and pegged to $1 within 1%
   const usdc = b.holdings.find((x) => x.symbol === 'USDC');
   assert.equal(usdc.kind, 'cash');
   assert.equal(usdc.price, 1);
@@ -119,7 +114,6 @@ test('EVM wallet: ONE balances call, maps fixture holdings, excludes <$1 and unp
   assert.equal(usdt.price, 1);
   assert.equal(usdt.check, false);
 
-  // Every holding has the full required shape + network
   for (const x of b.holdings) {
     assert.ok(typeof x.mint === 'string' && x.mint.startsWith('0x'));
     assert.ok(EVM_NETWORKS.includes(x.network));
@@ -152,17 +146,16 @@ test('EVM wallet: Analyst key errors (missing key, demo key, 400/401) return cle
   }
 });
 
-test('EVM wallet: caps checked coins at MAX_CHECKED (12), drops null value_usd, merges native + wrapped', async () => {
+test('EVM wallet: caps checked coins at MAX_CHECKED, drops null value_usd, merges native + wrapped', async () => {
   const many = [];
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < MAX_CHECKED + 4; i++) {
     many.push({
       network: 'eth', address: '0x' + String(i + 1).padStart(40, '0'), token_type: 'erc20',
       name: 'Tok' + i, symbol: 'T' + i, decimals: 18,
-      balance_raw: '100000000000000000000', balance: '100', price_usd: String(20 - i), value_usd: String((20 - i) * 100),
+      balance_raw: '100000000000000000000', balance: '100', price_usd: String(40 - i), value_usd: String((40 - i) * 100),
       total_reserve_in_usd: '500000',
     });
   }
-  // Unpriced (value_usd: null) + native ETH + WETH on eth (merged)
   many.push({ network: 'eth', address: '0x' + '9'.repeat(40), token_type: 'erc20', name: 'Null', symbol: 'NUL', decimals: 18, balance_raw: '1000000000000000000', balance: '1', price_usd: null, value_usd: null, total_reserve_in_usd: '0' });
   many.push({ network: 'eth', address: NATIVE_SENTINEL, token_type: 'native', name: 'Ether', symbol: 'ETH', decimals: 18, balance_raw: '1000000000000000000', balance: '1', price_usd: '2000', value_usd: '2000', total_reserve_in_usd: '1e8' });
   many.push({ network: 'eth', address: WRAPPED_NATIVE.eth, token_type: 'erc20', name: 'Wrapped Ether', symbol: 'WETH', decimals: 18, balance_raw: '2000000000000000000', balance: '2', price_usd: '2000', value_usd: '4000', total_reserve_in_usd: '1e8' });
@@ -171,8 +164,8 @@ test('EVM wallet: caps checked coins at MAX_CHECKED (12), drops null value_usd, 
   const h = makeHandlers({ gt });
   const r = await h.wallet(ENS_DAO);
   assert.equal(r.status, 200);
-  assert.equal(r.body.holdings.filter((x) => x.check).length, 12);
-  assert.equal(r.body.counts.notChecked, 5); // 16 + 1 merged ETH = 17 coins, 12 checked, 5 notChecked
+  assert.equal(r.body.holdings.filter((x) => x.check).length, MAX_CHECKED);
+  assert.equal(r.body.counts.notChecked, 5);
   const eth = r.body.holdings.find((x) => x.mint === WRAPPED_NATIVE.eth);
   assert.equal(eth.raw, '3000000000000000000');
   assert.equal(eth.amount, 3);
@@ -224,7 +217,6 @@ test('native -> wrapped mapping covers all 7 EVM networks and collectToken uses 
     assert.equal(jupCalls.length, 0, 'Jupiter is Solana-only');
   }
 
-  // pick strips polygon_pos_ prefix cleanly (with underscore in network name)
   const p = pick({
     relationships: {
       dex: { data: { id: 'uniswap-v3-polygon-pos' } },
@@ -239,14 +231,11 @@ test('native -> wrapped mapping covers all 7 EVM networks and collectToken uses 
 });
 
 test('major-quote and stablecoin rules on EVM: wrapped native, all 8 USD stables within 2% of $1, rejects depegged/wrong-chain/unknown', () => {
-  // Wrapped native on its own network
   assert.equal(isMajorQuote(WRAPPED_NATIVE.eth, { network: 'eth' }), true);
   assert.equal(isMajorQuote(WRAPPED_NATIVE.eth, { network: 'base' }), false, 'eth WETH is not base WETH');
   assert.equal(isMajorQuote(WRAPPED_NATIVE.base, { network: 'base' }), true);
-  // Uniswap v4 zero-address native ETH
   assert.equal(isMajorQuote('0x0000000000000000000000000000000000000000', { network: 'eth' }), true);
 
-  // All 8 stablecoin symbols within 2% of $1
   for (const sym of ['USDC', 'USDT', 'DAI', 'USDC.e', 'USDbC', 'FDUSD', 'USDe', 'PYUSD']) {
     assert.equal(isMajorQuote('0x' + '1'.repeat(40), { network: 'eth', symbol: sym, price: 1.0 }), true, sym + ' at $1');
     assert.equal(isMajorQuote('0x' + '1'.repeat(40), { network: 'eth', symbol: sym, price: 0.985 }), true, sym + ' at $0.985');
@@ -256,7 +245,6 @@ test('major-quote and stablecoin rules on EVM: wrapped native, all 8 USD stables
   }
   assert.equal(isMajorQuote('0x' + '1'.repeat(40), { network: 'eth', symbol: 'FAKE', price: 1.0 }), false, 'unknown symbol at $1 rejected');
 
-  // Selling WETH only uses stablecoin-paired pools, not WETH/ENS or WETH/ETH
   const wethPools = [
     { address: '0x1', dex: 'uniswap_v3', name: 'WETH / USDC 0.05%', base: WRAPPED_NATIVE.eth, quote: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', base_token_price_usd: '1460', quote_token_price_usd: '0.999', reserve_in_usd: '5000000' },
     { address: '0x2', dex: 'uniswap_v3', name: 'WETH / ENS 0.3%', base: WRAPPED_NATIVE.eth, quote: ENS_MINT, base_token_price_usd: '1460', quote_token_price_usd: '2.76', reserve_in_usd: '500000' },
@@ -274,7 +262,6 @@ test('full EVM token analysis from real ENS fixtures: shown, real, plan, flags, 
   const jupCalls = [];
   const h = makeHandlers({ gt, jup: { quote: async () => { jupCalls.push(1); return { outUsd: 1, route: [], at: NOW }; } }, now: () => NOW });
 
-  // Full ENS DAO position: 8,704,326.6 ENS (~$24.04M) against ~$575k of DEX liquidity
   const r = await h.token(ENS_MINT, ENS_RAW, 18, 'x', 'eth');
   assert.equal(r.status, 200);
   const b = r.body;
@@ -285,13 +272,11 @@ test('full EVM token analysis from real ENS fixtures: shown, real, plan, flags, 
   assert.deepEqual(b.proof, { status: 'none' });
   assert.equal(jupCalls.length, 0);
 
-  // Check CoinGecko paths all used /networks/eth/...
   assert.ok(urls.some((u) => u.endsWith('/networks/eth/tokens/' + ENS_MINT)));
   assert.ok(urls.some((u) => u.endsWith('/networks/eth/tokens/' + ENS_MINT + '/pools?page=1')));
   assert.ok(urls.some((u) => u.endsWith('/networks/eth/pools/' + ENS_POOL0 + '/trades')));
   assert.ok(urls.some((u) => u.includes('/networks/eth/pools/' + ENS_POOL0 + '/ohlcv/day')));
 
-  // Check numbers: ~$24.04M shown, ~$286k real (>98% haircut), 8 usable clean pools (6 WETH/ETH + 2 USDC within 25%), 7-day OHLCV volume, >90 days exit plan
   assert.ok(b.shown > 24e6 && b.shown < 24.1e6, 'shown ' + b.shown);
   assert.ok(b.real > 200000 && b.real < 350000, 'real ' + b.real);
   assert.ok(b.haircutPct > 98 && b.haircutPct < 100, 'haircutPct ' + b.haircutPct);
@@ -299,13 +284,12 @@ test('full EVM token analysis from real ENS fixtures: shown, real, plan, flags, 
   assert.ok(b.liquidity > 570000 && b.liquidity < 600000, 'liquidity ' + b.liquidity);
   assert.ok(b.volume7 > 10000, 'volume7 ' + b.volume7);
   assert.equal(b.volume7Days, 7);
-  assert.deepEqual(Object.keys(b.plan).sort(), ['0.5', '1', '1.5', '10', '100', '14', '2', '20', '28', '3', '35', '4', '5', '50', '7', '75']);
+  assert.deepEqual(Object.keys(b.plan).sort(), ['0.1', '0.25', '0.5', '1', '1.5', '10', '100', '14', '2', '20', '28', '3', '35', '4', '5', '50', '7', '75']);
   assert.ok(b.plan[20] === null || b.plan[20].days > 90, 'big bag takes months');
   assert.equal(b.plan[1], null, '>365 days is No data');
   assert.ok(b.flags.some((f) => f.id === 'ceiling'));
   assert.ok(b.flags.some((f) => f.id === 'size'));
 
-  // Smaller position (1,000 ENS ~= $2,761): low impact, normal exit plan with chunk simulation
   const small = (await h.token(ENS_MINT, '1000000000000000000000', 18, 'x', 'eth')).body;
   assert.equal(small.ok, true);
   assert.ok(small.shown > 2700 && small.shown < 2800);
@@ -338,12 +322,11 @@ test('EVM stablecoin via /api/token is cash with real = shown, 1 CoinGecko call,
 });
 
 test('EVM wallet PnL and ENS DAO sample: uses EVM networks list, respects PNL_WALLETS, Solana stays first in SAMPLES', async () => {
-  // Solana samples stay first; ENS DAO sample is present with its own ENS name as the source
   assert.equal(chainOf(SAMPLES[0].address), 'solana');
   const ensSample = SAMPLES.find((s) => s.id === 'ens');
   assert.ok(ensSample);
   assert.equal(ensSample.address, ENS_DAO);
-  assert.match(ensSample.source, /^https:\/\/app\.ens\.domains\/wallet\.ensdao\.eth$/); // the DAO's own ENS name resolves to this address
+  assert.match(ensSample.source, /^https:\/\/app\.ens\.domains\/wallet\.ensdao\.eth$/);
   assert.equal(isSample(ENS_DAO), true);
   assert.equal(isSample(ENS_DAO.toLowerCase()), true);
   assert.equal(pnlAllowed(ENS_DAO, {}), true);
@@ -367,7 +350,6 @@ test('EVM wallet PnL and ENS DAO sample: uses EVM networks list, respects PNL_WA
   assert.equal(m.get('eth:' + ENS_MINT).avgBuyUsd, 1.5);
   assert.equal(m.has('solana:IgnoredSolMint'), false);
 
-  // End-to-end: PnL lands on the ENS holding in /api/wallet
   const h = makeHandlers({ gt, now: () => NOW });
   const w = (await h.wallet(ENS_DAO)).body;
   assert.equal(w.counts.pnl, true);
